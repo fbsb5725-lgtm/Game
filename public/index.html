@@ -44,7 +44,7 @@ h1{font:700 clamp(48px,12vw,100px)/1 Georgia,serif;letter-spacing:.18em;margin:0
       <li>Touch a number on the green lobby computers to start a level. The left door is the playground.</li>
       <li>The cosmetics store and mirror are through the door behind you. Beat levels to earn shards.</li>
       <li>Level 10 is the ball pit: dig for the golden ball.</li>
-      <li>X button: owner menu (only works for the game’s owner). Poke buttons with your right hand.</li>
+      <li>Trigger or X button: owner menu (only works for the game’s owner). Poke buttons with your right hand.</li>
       <li>The mines are through the right door: buy a pickaxe with dots, dig ore and sell it. Everything you do gives XP and levels you up.</li>
       <li>Be the Monster, Sandbox and Simon Says are on the lobby walls.</li>
       <li>Players near you can hear you when your mic is on. Press X in the game to mute someone.</li>
@@ -2108,7 +2108,7 @@ function buildMenu(){
   bg.position.set(0,0.01,-0.005); O.panel.add(bg);
   const title = textPlane('OWNER MENU', 0.3, 0.04, '#ff5544', 44); title.position.set(0,0.245,0); O.panel.add(title);
   const items = [
-    ['Fly (hold A)','fly',O.fly],['Platforms (trigger)','plat',O.plat],['Noclip','noclip',O.noclip],['Super Jump','jump',O.jump],
+    ['Fly (hold A)','fly',O.fly],['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Super Jump','jump',O.jump],
     ['Freeze Monsters','freeze',O.freeze],['Ban Hammer','hammer',O.hammer],['Ban: '+DUR[O.dur][1],'dur',false],['Owner Tag','tag',O.tag],
     ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Close','close',false]];
   items.forEach(([label,act,on],i) => {
@@ -2161,9 +2161,11 @@ let isOwner = false;
 function ownerStep(dt){
   const L = handBy('left'), R = handBy('right');
   if (hammer.parent !== R.grip) R.grip.add(hammer);
-  const x = btn(L,4);
-  if (x && !O.xWas){ if (isOwner){ O.open = !O.open; buildMenu(); } else if (G.state !== 'sandbox') playersMenu(!Net.panel); }
-  O.xWas = x;
+  const x = btn(L,4), pull = h => (h.gp?.buttons[0]?.value ?? 0) > 0.6, tl = pull(L), tr = pull(R);
+  if (x && !O.xWas && !isOwner && G.state !== 'sandbox') playersMenu(!Net.panel);
+  // owner: X or the left trigger opens and closes the menu. The right trigger only opens it, because that hand pokes the buttons
+  if (isOwner && ((x && !O.xWas) || (tl && !O.tlWas) || (tr && !O.trWas && !O.open))){ O.open = !O.open; if (O.open && Net.panel) playersMenu(false); buildMenu(); pulse(tr && !tl ? R : L,0.3,40); sfx('click'); }
+  O.xWas = x; O.tlWas = tl; O.trWas = tr;
   O.cool -= dt;
   if (O.open && O.cool <= 0){
     R.grip.updateMatrixWorld(true);
@@ -2173,7 +2175,7 @@ function ownerStep(dt){
   if (O.fly && btn(R,4)) P.fly.copy(V3(0,0,-1).applyQuaternion(R.grip.getWorldQuaternion(new THREE.Quaternion())).multiplyScalar(7));
   else P.fly.set(0,0,0);
   [L,R].forEach((h,i) => {
-    const want = O.plat && (h.gp?.buttons[0]?.value ?? 0) > 0.6;
+    const want = O.plat && (h.gp?.buttons[1]?.value ?? 0) > 0.6;
     if (want && !O.plats[i]){
       const p = handTarget(h); p.y -= 0.1;
       const m = new THREE.Mesh(new THREE.BoxGeometry(0.35,0.04,0.35), new THREE.MeshStandardMaterial({color:0x55ccff, emissive:0x2288ff, emissiveIntensity:1, transparent:true, opacity:0.6}));

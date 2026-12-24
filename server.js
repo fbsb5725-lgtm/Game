@@ -4,9 +4,18 @@ const http = require('http'), fs = require('fs'), path = require('path'), crypto
 const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 8080, KEY = process.env.OWNER_KEY || '', DATA = process.env.DATA_DIR || __dirname;
 const SERVERS = 6, ROOM = 10, PER_IP = 4, MAX_MSG = 3500, RATE = 45;
-const BANS = path.join(DATA, 'bans.json'), REPORTS = path.join(DATA, 'reports.log'), MODS = path.join(DATA, 'mods.json');
+const BANS = path.join(DATA, 'bans.json'), REPORTS = path.join(DATA, 'reports.log'), MODS = path.join(DATA, 'mods.json'), FLAGS = path.join(DATA, 'flags.json');
 let bans = {}; try { bans = JSON.parse(fs.readFileSync(BANS, 'utf8')); } catch (e) {}
 const saveBans = () => fs.writeFile(BANS, JSON.stringify(bans), () => {});
+// reports for the owner and mods: who, which rule, when. Never any sound or words.
+let flags = []; try { flags = JSON.parse(fs.readFileSync(FLAGS, 'utf8')).slice(-60); } catch (e) {}
+let flagNo = flags.reduce((a, f) => Math.max(a, f.k), 0), flagT = null;
+const saveFlags = () => { if (!flagT) flagT = setTimeout(() => { flagT = null; fs.writeFile(FLAGS, JSON.stringify(flags), () => {}); }, 1500); };
+const showFlag = f => { let on = 0, id = ''; for (const c of all) if (c.id && c.keys[1] === f.who && c.room){ on = c.room; id = c.id; } return { k: f.k, why: f.why, n: f.n, at: f.at, c: f.c, on, id }; };
+function addFlag(o, why) { // the same person and reason within ten minutes counts up instead of filling the list
+  if (o.owner || !o.last) return; let f = flags.find(q => q.who === o.keys[1] && q.why === why && Date.now() - q.at < 6e5); if (f) { f.c = Math.min(999, f.c + 1); f.at = Date.now(); f.n = o.last.n; } else { f = { k: ++flagNo, why, n: o.last.n, at: Date.now(), c: 1, who: o.keys[1] }; flags.push(f); flags = flags.slice(-60); }
+  saveFlags(); for (const c of all) if (c.id && (c.owner || c.mod) && c !== o) say(c, { t: 'rep', e: showFlag(f) });
+}
 let mods = {}; try { mods = JSON.parse(fs.readFileSync(MODS, 'utf8')); } catch (e) {}
 const saveMods = () => fs.writeFile(MODS, JSON.stringify(mods), () => {});
 const salt = KEY || 'still', hash = s => crypto.createHash('sha256').update(salt + '|' + s).digest('hex').slice(0, 24);
@@ -17,10 +26,14 @@ const isMod = (idKey, pass) => idKey in mods ? !!mods[idKey] : KEY.length >= 8 &
 const banOf = keys => { for (const k of keys) { const u = bans[k]; if (u === undefined) continue; if (u !== -1 && u < Date.now()) { delete bans[k]; saveBans(); continue; } return u; } return null; };
 
 const page = fs.readFileSync(path.join(__dirname, 'public', 'index.html'));
+// the offline word listener: only the files in public/ear are served
+const ear = new Map(), EAR = path.join(__dirname, 'public', 'ear');
+(function add(dir, base) { let L = []; try { L = fs.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; } for (const f of L) if (f.isDirectory()) add(path.join(dir, f.name), base + f.name + '/'); else ear.set(base + f.name, { data: fs.readFileSync(path.join(dir, f.name)), type: f.name.endsWith('.js') ? 'text/javascript; charset=utf-8' : f.name.endsWith('.wasm') ? 'application/wasm' : f.name.endsWith('.json') ? 'application/json' : f.name.endsWith('.txt') ? 'text/plain; charset=utf-8' : 'application/octet-stream' }); })(EAR, '/ear/');
 const server = http.createServer((q, r) => {
   const url = q.url.split('?')[0];
   if (url === '/' || url === '/index.html') { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'permissions-policy': 'xr-spatial-tracking=(self), microphone=(self)' }); return r.end(page); }
   if (url === '/health') { r.writeHead(200); return r.end('ok'); }
+  const f = ear.get(url); if (f) { r.writeHead(200, { 'content-type': f.type, 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' }); return r.end(f.data); }
   r.writeHead(404); r.end('Not found');
 });
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: MAX_MSG, verifyClient: ({ origin, req }) => { try { return !origin || new URL(origin).host === req.headers.host; } catch (e) { return false; } } });
@@ -35,8 +48,15 @@ setInterval(() => { for (const c of all) { if (!c.alive) { c.ws.terminate(); con
 const int = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, nums = (a, n) => Array.isArray(a) && a.length === n && a.every(v => int(v, -200000, 200000));
 function clean(d) { // only known fields, only in the right shape, get passed on
   if (!d || typeof d !== 'object' || !nums(d.h, 21) || !Array.isArray(d.n) || d.n.length !== 3 || !int(d.n[0], 0, 15) || !int(d.n[1], 0, 15) || !int(d.n[2], 0, 99)) return null;
-  const o = { n: d.n, h: d.h, c: (Array.isArray(d.c) ? d.c : []).filter(x => typeof x === 'string' && /^[a-z_]{2,16}$/.test(x)).slice(0, 7), k: int(d.k, -1, 9) ? d.k : -1, lv: int(d.lv, 1, 9999) ? d.lv : 1, pl: typeof d.pl === 'string' && /^(lobby|mine|sandbox|simon|hunt|L\d{1,2})?$/.test(d.pl) ? d.pl : '', t: d.t === 'H' || d.t === 'G' || int(d.t, 0, 9) ? d.t : null, z: int(d.z, 0, 9) ? d.z : 0, tag: d.tag ? 1 : 0, b: d.b ? 1 : 0 };
+  const o = { n: d.n, h: d.h, c: (Array.isArray(d.c) ? d.c : []).filter(x => typeof x === 'string' && /^[a-z_]{2,16}$/.test(x)).slice(0, 7), k: int(d.k, -1, 9) ? d.k : -1, lv: int(d.lv, 1, 9999) ? d.lv : 1, pl: typeof d.pl === 'string' && /^(lobby|mine|sandbox|simon|hunt|btm|L\d{1,2})?$/.test(d.pl) ? d.pl : '', t: d.t === 'H' || d.t === 'G' || int(d.t, 0, 9) ? d.t : null, z: int(d.z, 0, 9) ? d.z : 0, tag: d.tag ? 1 : 0, b: d.b ? 1 : 0 };
   if (Array.isArray(d.v)) o.v = d.v.slice(0, 4).filter(q => Array.isArray(q) && int(q[0], 0, 1e6) && typeof q[1] === 'string' && /^[A-Za-z0-9+/=]{1,300}$/.test(q[1])).map(q => [q[0], q[1]]);
+  const w = d.w, idOk = s => typeof s === 'string' && /^[0-9a-f]{12}$/.test(s);
+  if (w && typeof w === 'object') { // Be the Monster: vote, countdown and round
+    o.w = { v: int(w.v, 0, 3) ? w.v : -1, k: int(w.k, 0, 2) ? w.k : 0, m: w.m ? 1 : 0, l: int(w.l, 0, 999) ? w.l : -1, t: int(w.t, 0, 1400) ? w.t : -1, e: int(w.e, 0, 3) ? w.e : 0, g: idOk(w.g) ? w.g : '', a: int(w.a, 0, 3) ? w.a : 0, c: Array.isArray(w.c) ? w.c.filter(idOk).slice(0, 16) : [] };
+    const r = w.r; if (r && typeof r === 'object' && int(r.i, 1, 1e6) && int(r.m, 0, 3) && idOk(r.o) && Array.isArray(r.p) && r.p.length > 1 && r.p.length <= 16 && r.p.every(idOk)) o.w.r = { i: r.i, m: r.m, o: r.o, p: r.p };
+  }
+  const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular
+  if (int(d.i, 0, 9999)) o.i = d.i;
   if (Array.isArray(d.m)) o.m = d.m.slice(0, 8).filter(a => nums(a, 7));
   return o;
 }
@@ -57,7 +77,10 @@ wss.on('connection', (ws, req) => {
     }
     if (m.t === 'join' && int(m.n, 1, SERVERS)) { if (m.n === c.room) return; if (rooms[m.n].size >= ROOM && !c.owner) { say(c, { t: 'full' }); if (c.room) return; m.n = rooms.findIndex((r, i) => i && r.size < ROOM); if (m.n < 1) return; } leave(c); c.room = m.n; rooms[m.n].set(c.id, c); dirty = true; say(c, { t: 'in', n: m.n }); for (const o of rooms[m.n].values()) if (o !== c && o.last) say(c, { t: 'p', id: o.id, o: o.owner, g: o.mod, d: { ...o.last, v: undefined } }); return; }
     if (m.t === 'p' && c.room) { const d = clean(m.d); if (!d) return; if (!c.owner && (d.t === 'H' || d.t === 'G')) d.t = null; c.last = d; const s = JSON.stringify({ t: 'p', id: c.id, o: c.owner, g: c.mod, d }); for (const o of rooms[c.room].values()) if (o !== c) say(o, s); return; }
-    if (m.t === 'report' && c.room && c.reps < 10) { const o = rooms[c.room].get(m.id); if (!o || !o.last) return; c.reps++; fs.appendFile(REPORTS, JSON.stringify({ at: new Date().toISOString(), server: c.room, player: o.last.n, id: o.id, keys: o.keys, from: c.id }) + '\n', () => {}); return; }
+    if (m.t === 'report' && c.room && c.reps < 10) { const o = rooms[c.room].get(m.id); if (!o || !o.last) return; c.reps++; fs.appendFile(REPORTS, JSON.stringify({ at: new Date().toISOString(), server: c.room, player: o.last.n, id: o.id, keys: o.keys, from: c.id }) + '\n', () => {}); addFlag(o, c.mod ? 'mod' : 'player'); return; }
+    if (m.t === 'flag' && c.room && (m.why === 'slur' || m.why === 'sexual')) { if (Date.now() - (c.flagAt || 0) < 15000) return; c.flagAt = Date.now(); addFlag(c, m.why); return; }
+    if (m.t === 'reports' && (c.owner || c.mod)) return say(c, { t: 'reps', L: flags.slice(-20).reverse().map(showFlag) });
+    if (m.t === 'clear' && (c.owner || c.mod) && int(m.k, 1, 1e9)) { flags = flags.filter(f => f.k !== m.k); saveFlags(); return; }
     if (m.t === 'mod' && (c.owner || c.mod)) {
       if (m.act === 'unban' && c.owner) { bans = {}; return saveBans(); }
       const o = c.room && rooms[c.room].get(m.id); if (!o || o.owner) return;

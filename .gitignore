@@ -1,4 +1,5 @@
 node_modules/
 bans.json
 mods.json
+flags.json
 reports.log

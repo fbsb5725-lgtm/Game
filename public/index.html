@@ -47,7 +47,7 @@ h1{font:700 clamp(48px,12vw,100px)/1 Georgia,serif;letter-spacing:.18em;margin:0
       <li>Trigger or X button: owner menu (only works for the game’s owner). Poke buttons with your right hand.</li>
       <li>The mines are through the right door: buy a pickaxe with dots, dig ore and sell it. Everything you do gives XP and levels you up.</li>
       <li>Be the Monster, Sandbox and Simon Says are on the lobby walls.</li>
-      <li>Players near you can hear you when your mic is on. Press X in the game to mute someone.</li>
+      <li>Players near you can hear you when your mic is on. Press X in the game to mute someone. Mods can kick players there too.</li>
       <li>Right stick: snap turn. B button: music on or off. Y button: splatter on or off.</li>
     </ul>
   </div>
@@ -838,14 +838,13 @@ function surface(kind){
   if (SURF[kind]) return SURF[kind]; const n = N512, h = new Float32Array(n*n), al = new Float32Array(n*n), sp = new Float32Array(n*n);
   if (kind === 'rock'){ const a = fbm(5,4,3,true), b = fbm(4,16,8); for (let i=0;i<h.length;i++){ h[i] = a[i]*0.75+b[i]*0.35; al[i] = 0.5+a[i]*0.5+(b[i]-0.5)*0.35; sp[i] = a[i]*0.5; } }
   else { const big = fbm(4,3,1), fine = fbm(4,24,2), stain = fbm(5,5,5), crack = fbm(4,5,9,true), wet = kind === 'floor';
-    const holes = wet ? [] : [[80,80],[432,80],[80,432],[432,432]];
     for (let y=0;y<n;y++) for (let x=0;x<n;x++){ const i = y*n+x, seam = Math.min(x,y,n-x,n-y), st = clamp((stain[i]-0.52)*4,0,1), pit = fine[i] < 0.34 ? (0.34-fine[i])*2.2 : 0, cr = clamp((crack[i]-0.905)*16,0,1);
-      let v = 0.6+big[i]*0.18+fine[i]*0.2-pit*0.5-cr*0.35, a = 0.86+(big[i]-0.5)*0.5+(fine[i]-0.5)*0.26-st*0.14-pit*0.3-cr*0.3, s = 0.16+fine[i]*0.12;
-      if (seam < 4){ v -= 0.35*(1-seam/4); a -= 0.4*(1-seam/4); } for (const [hx,hy] of holes){ const d = Math.hypot(x-hx,y-hy); if (d < 11){ v -= 0.45*clamp((11-d)/3,0,1); a -= 0.34*clamp((11-d)/3,0,1); } else if (d < 14) v += 0.06; }
+      let v = 0.6+big[i]*0.18+fine[i]*0.2-pit*0.16-cr*0.22, a = 0.86+(big[i]-0.5)*0.5+(fine[i]-0.5)*0.26-st*0.07-pit*0.05-cr*0.16, s = 0.16+fine[i]*0.12;
+      if (seam < 4){ v -= 0.35*(1-seam/4); a -= 0.4*(1-seam/4); }
       if (!wet){ const run = clamp((stain[(Math.floor(y*0.12)%n)*n+x]-0.55)*5,0,1); a -= run*0.13; }
-      if (wet){ const pud = clamp((stain[i]-0.5)*9,0,1); v = lerp(v,0.62,pud); a -= pud*0.2; s = lerp(s,1,pud); }
+      if (wet){ const pud = clamp((stain[i]-0.5)*9,0,1); v = lerp(v,0.62,pud); a -= pud*0.05; s = lerp(s,1,pud); }
       h[i] = v; al[i] = a; sp[i] = s; } }
-  return SURF[kind] = {map:texOf(d => { for (let i=0;i<al.length;i++){ const v = clamp(al[i],0.05,1.1)*232; d[i*4] = v; d[i*4+1] = v*0.985; d[i*4+2] = v*0.96; d[i*4+3] = 255; } },true), normal:normalOf(h,kind === 'rock' ? 7 : 6), spec:texOf(d => { for (let i=0;i<sp.length;i++){ d[i*4] = d[i*4+1] = d[i*4+2] = clamp(sp[i],0,1)*255; d[i*4+3] = 255; } })};
+  return SURF[kind] = {map:texOf(d => { for (let i=0;i<al.length;i++){ const v = clamp(al[i],0.5,1.1)*232; d[i*4] = v; d[i*4+1] = v*0.985; d[i*4+2] = v*0.96; d[i*4+3] = 255; } },true), normal:normalOf(h,kind === 'rock' ? 7 : 6), spec:texOf(d => { for (let i=0;i<sp.length;i++){ d[i*4] = d[i*4+1] = d[i*4+2] = clamp(sp[i],0,1)*255; d[i*4+3] = 255; } })};
 }
 function concrete(r,g,b,kind){ const wet = kind || 'wall', S = surface(wet), t = S.map.clone(); t.userData = {tint:new THREE.Color().setRGB(Math.min(1,r/205),Math.min(1,g/205),Math.min(1,b/205),THREE.SRGBColorSpace), kind:wet}; return t; }
 const lam = o => { // concrete gets bumps and shine; everything else stays simple and fast
@@ -853,9 +852,9 @@ const lam = o => { // concrete gets bumps and shine; everything else stays simpl
   const m = new THREE.MeshPhongMaterial({...o, map:S.map, color:u.tint, normalMap:S.normal, normalScale:new THREE.Vector2(0.9,0.9), specularMap:S.spec, specular:wet ? 0x9aa4ac : 0x3a3c3e, shininess:wet ? 70 : 14});
   if (!wet) grime(m); return m;
 };
-function grime(m){ m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>','#include <common>\nvarying float vGy;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGy = (modelMatrix*vec4(position,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGy;').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb *= mix(.42,1.,smoothstep(-.05,.75,vGy+(sampledDiffuseColor.r-.7)*.8));'); }; m.customProgramCacheKey = () => 'grime'; }
+function grime(m){ m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>','#include <common>\nvarying float vGy;').replace('#include <begin_vertex>','#include <begin_vertex>\nvGy = (modelMatrix*vec4(position,1.)).y;'); s.fragmentShader = s.fragmentShader.replace('#include <common>','#include <common>\nvarying float vGy;').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb *= mix(.62,1.,smoothstep(-.05,.75,vGy+(sampledDiffuseColor.r-.7)*.8));'); }; m.customProgramCacheKey = () => 'grime'; }
 const B = {
-  wall: lam({map:concrete(138,140,136)}), floor: lam({map:concrete(112,114,114,'floor')}), roof: lam({map:concrete(84,86,88)}),
+  wall: lam({map:concrete(138,140,136)}), floor: lam({map:concrete(112,114,114,'floor')}), roof: lam({map:concrete(122,124,126)}),
   crate: lam({map:paint(128,(x,s)=>{ x.fillStyle='#8a6237'; x.fillRect(0,0,s,s); for (let i=0;i<4;i++){ x.fillStyle=i%2?'#7b5530':'#94693c'; x.fillRect(0,i*32,s,30); } x.fillStyle='#5f3f20'; x.fillRect(0,0,s,14); x.fillRect(0,s-14,s,14); x.fillRect(0,0,14,s); x.fillRect(s-14,0,14,s); })}),
   hazard: lam({map:paint(128,(x,s)=>{ x.fillStyle='#e0a80c'; x.fillRect(0,0,s,s); x.fillStyle='#151311'; for (let i=-1;i<2;i++){ x.beginPath(); x.moveTo(i*s,s); x.lineTo(i*s+s/2,s); x.lineTo(i*s+s*1.5,0); x.lineTo(i*s+s,0); x.fill(); } })}),
   steel: lam({color:0x5e686e}), dark: lam({color:0x24292c}), yellow: lam({color:0xe0a514}), rubber: lam({color:0x17181a}), rust: lam({color:0x7d4527}),
@@ -890,6 +889,7 @@ function buildHall(){
   slab(0,-0.5,-1, 12,1,12, B.floor); slab(0,4.35,-1, 12,0.3,12, B.roof);
   slab(0,2.1,-7.2, 12.8,4.2,0.4, B.wall);
   doorWall(-6.2,-7,5,4.2); doorWall(6.2,-7,5,4.2);
+  for (const x of [-6.2,6.2]) slab(x,-0.5,DOOR.z, 0.4,1,DOOR.w, B.floor); // the doorsteps
   for (const x of [-3.6,3.6]) for (const z of [-6.6,2.2]){ slab(x,2.1,z, 0.7,4.2,0.7, B.wall); slab(x,0.45,z, 0.74,0.5,0.74, B.hazard, false); }
   for (const x of [-5.3,-5,5.2]) addMesh(new THREE.CylinderGeometry(0.1,0.1,12,8), B.rust, x,3.9,-1, Math.PI/2);
   addMesh(new THREE.CylinderGeometry(0.28,0.28,12,10), B.steel, 0,3.85,2.6, 0,0,Math.PI/2);
@@ -1188,7 +1188,7 @@ function goLobby(text){
   if (Net.banned?.k === 'ban') return;
   G.token++; clearLevel(); G.state = 'lobby'; G.level = 0; lanternBase = 0.9;
   scene.background.set(0x05080a); scene.fog.color.set(0x05080a); scene.fog.density = 0.026;
-  hemi.color.set(0x9fb4b8); hemi.groundColor.set(0x3a3630); hemi.intensity = 0.8;
+  hemi.color.set(0x9fb4b8); hemi.groundColor.set(0x8a8478); hemi.intensity = 0.8;
   lightPool();
   if (H_){ H_ = null; P.jump = O.jump ? 2 : 1; dressUp(); }
   buildHall(); buildTerminals(); huntBoard(); modeBoard(); serverBoard(); buildWarehouse(); buildCorridor(); buildStore(); lampStep();
@@ -1336,7 +1336,7 @@ function theme(n){
   }
   return THEMES[n];
 }
-function mood(t, menace, dens){ scene.background.set(t.fog); scene.fog.color.set(t.fog); scene.fog.density = dens; hemi.color.set(t.sky); hemi.groundColor.set(0x2a2420); hemi.intensity = lerp(0.6,0.34,menace)+(t.bright||0)*0.5; }
+function mood(t, menace, dens){ scene.background.set(t.fog); scene.fog.color.set(t.fog); scene.fog.density = dens; hemi.color.set(t.sky); hemi.groundColor.set(0x5c5248); hemi.intensity = lerp(0.6,0.34,menace)+(t.bright||0)*0.5; }
 
 function buildMaze(n, menace, T0){
   const T = theme(T0 || 'concrete'), C = 3, H = 3.2, W = 0.3, open = {yellow:0.42, ice:0.15, meat:0.12}[T0] ?? 0.08; mood(T, menace, T0 === 'yellow' ? 0.045 : lerp(0.055,0.085,menace));
@@ -1347,7 +1347,9 @@ function buildMaze(n, menace, T0){
   const w = n*C; slab(w/2,-0.5,w/2, w+1,1,w+1, T.floor); slab(w/2,H+0.25,w/2, w+1,0.5,w+1, T.roof);
   for (const q of [-W/2,w+W/2]){ slab(w/2,H/2,q, w+W*2,H,W, T.wall); slab(q,H/2,w/2, W,H,w+W*2, T.wall); }
   for (let x=0;x<n;x++) for (let y=0;y<n;y++){
-    if (x < n-1 && east[x][y]) slab((x+1)*C,H/2,(y+0.5)*C, W,H,C+W, T.wall); if (y < n-1 && south[x][y]) slab((x+0.5)*C,H/2,(y+1)*C, C-W,H,W, T.wall);
+    // walls meet exactly: no slits between them and no doubled-up faces that flicker
+    if (x < n-1 && east[x][y]){ const a = y*C+(y > 0 && east[x][y-1] ? W/2 : -W/2), b = (y+1)*C+W/2; slab((x+1)*C,H/2,(a+b)/2, W,H,b-a, T.wall); }
+    if (y < n-1 && south[x][y]){ const up = i => i >= 0 && i < n-1 && (east[i][y] || east[i][y+1]), a = x*C+(up(x-1) ? W/2 : 0), b = (x+1)*C-(up(x) ? W/2 : 0); slab((a+b)/2,H/2,(y+1)*C, b-a,H,W, T.wall); }
     if (T0 === 'yellow' && x < n-1 && y < n-1) slab((x+1)*C,H/2,(y+1)*C, 0.45,H,0.45, T.wall);
     if (!(x===n-1 && y===n-1)) G.spawnPoints.push(V3((x+0.5)*C,0,(y+0.5)*C));
     if ((x*3+y*5)%(T0 === 'yellow' ? 3 : 7) === 1){ lamp((x+0.5)*C,H-0.35,(y+0.5)*C, T.lamp, T.bright ? 9 : 7, 6, !T.bright); addMesh(T.bright ? new THREE.BoxGeometry(1.1,0.05,0.5) : new THREE.SphereGeometry(0.07,8,6), glow(T.lamp,2), (x+0.5)*C,H-0.04,(y+0.5)*C); }
@@ -1357,10 +1359,19 @@ function buildMaze(n, menace, T0){
   for (let i=0;i<Math.round(lerp(3,10,menace));i++) addText(WORDS[randi(0,WORDS.length-1)], (randi(0,n-1)+0.5)*C, 0.012, (randi(0,n-1)+0.5)*C, rand(0,6.28), -Math.PI/2, 2.3, T0 === 'ice' ? '#123a55' : T0 === 'meat' ? '#f0c8b0' : '#8c0606');
   G.spawn = V3(0.5*C,0.3,0.5*C); G.yaw = east[0][0] ? Math.PI : -Math.PI/2; makeExit(V3((n-0.5)*C,0,(n-0.5)*C)); return 3.3;
 }
+// a night sky, so there is always something overhead
+function sky(low, high, moon, y=0){
+  const t = paint(1024,(x,n) => { const g = x.createLinearGradient(0,0,0,n), c = h => '#'+new THREE.Color(h).getHexString(); g.addColorStop(0,c(high)); g.addColorStop(0.42,c(low)); g.addColorStop(1,c(low)); x.fillStyle = g; x.fillRect(0,0,n,n);
+    for (let i=0;i<420;i++){ const v = Math.random(); x.fillStyle = `rgba(225,232,255,${rand(0.25,0.9)*(1-v)})`; const q = rand(0.8,2.4); x.fillRect(rand(0,n),v*n*0.44,q*0.6,q); }
+    for (let i=0;i<46;i++){ const cx = rand(0,n), cy = rand(0.12,0.46)*n, w = rand(70,190), k = x.createRadialGradient(0,0,0,0,0,w); k.addColorStop(0,'rgba(150,165,190,0.13)'); k.addColorStop(1,'rgba(150,165,190,0)'); for (const o of [-n,0,n]){ x.save(); x.translate(cx+o,cy); x.scale(1,0.24); x.fillStyle = k; x.beginPath(); x.arc(0,0,w,0,7); x.fill(); x.restore(); } }
+    if (moon){ const mx = n*0.3, my = n*0.24; x.save(); x.translate(mx,my); x.scale(0.5,1); const k = x.createRadialGradient(0,0,18,0,0,130); k.addColorStop(0,moon+'88'); k.addColorStop(1,moon+'00'); x.fillStyle = k; x.beginPath(); x.arc(0,0,130,0,7); x.fill(); x.fillStyle = moon; x.beginPath(); x.arc(0,0,26,0,7); x.fill(); x.fillStyle = 'rgba(40,46,60,0.22)'; for (const [a,b,r] of [[-9,-6,7],[8,5,9],[3,-13,4],[-5,12,5]]){ x.beginPath(); x.arc(a,b,r,0,7); x.fill(); } x.restore(); } });
+  const m = new THREE.Mesh(new THREE.SphereGeometry(95,40,24), new THREE.MeshBasicMaterial({map:t,side:THREE.BackSide,fog:false,depthWrite:false})); m.position.y = y; m.renderOrder = -10; m.frustumCulled = false; level.add(m); return m;
+}
 function buildWoods(r, menace, kind){
   const K = {dead:{sky:0x0a0f14, g:B.floor, tr:0x4a4038, hemi:0x8fa4b8}, graves:{sky:0x101a1c, g:B.floor, tr:0x3c3a36, hemi:0xa0c0b8}, fungus:{sky:0x081418, g:B.floor, tr:0x2c4a48, hemi:0x70c8c0}, blood:{sky:0x1c0406, g:B.floor, tr:0x2a1412, hemi:0xff8a78}}[kind];
   scene.background.set(K.sky); scene.fog.color.set(K.sky); scene.fog.density = lerp(0.055,0.075,menace); hemi.color.set(K.hemi); hemi.intensity = lerp(1.25,0.95,menace);
-  slab(0,-0.5,0, r*2+2,1,r*2+2, K.g); for (const q of [-r,r]){ slab(0,5,q, r*2+1,10,0.6, B.roof); slab(q,5,0, 0.6,10,r*2+1, B.roof); }
+  slab(0,-0.5,0, r*2+2,1,r*2+2, K.g); for (const q of [-r,r]){ slab(0,5,q, r*2+1,10,0.6, B.roof); slab(q,5,0, 0.6,10,r*2+1, B.roof); solid(0,20,q, r*2+1,20,0.6); solid(q,20,0, 0.6,20,r*2+1); } solid(0,24,0, r*2+2,1,r*2+2);
+  sky({dead:0x18242e,graves:0x22363a,fungus:0x123038,blood:0x4a0c12}[kind],{dead:0x05080e,graves:0x070d10,fungus:0x040c12,blood:0x12020a}[kind],kind === 'blood' ? '#ff6a58' : '#dfe8f4');
   const a = rand(0,6.28), ex = V3(Math.cos(a)*r*0.8,0,Math.sin(a)*r*0.8), tr = [], br = [], st = [], caps = [], far = p => p.length() > 2.6 && p.distanceTo(ex) > 2.8, placed = [];
   const spot = gap => { for (let i=0;i<12;i++){ const p = V3(rand(-r+1.2,r-1.2),0,rand(-r+1.2,r-1.2)); if (far(p) && placed.every(q => q.distanceTo(p) > gap)){ placed.push(p); return p; } } return null; };
   const N = Math.round(r*r*4*(kind === 'graves' ? 0.008 : kind === 'fungus' ? 0.014 : 0.026));
@@ -1451,6 +1462,7 @@ function buildCaves(count, menace, pal){
 }
 function buildVoid(count, menace){
   scene.background.set(0x040208); scene.fog.color.set(0x040208); scene.fog.density = 0.055; hemi.color.set(0xb0a0d8); hemi.intensity = 0.5;
+  sky(0x2a0a2c,0x07040f,'#c8a0ff',-6);
   slab(0,-0.4,0, 3,0.8,3, B.wall); G.spawnPoints.push(V3(0,0,0)); let last = V3(); const s = lerp(1.4,0.95,menace), L = [];
   for (let k=1;k<=count;k++){ const p = V3(rand(-1.4,1.4), last.y+rand(-0.35,0.45), -k*2-0.5); slab(p.x,p.y-0.2,p.z, s,0.4,s, B.wall); L.push([p.x,p.y-1.75,p.z, s*0.62,1.4,s*0.62, 0x5a5468, [Math.PI,k,0]]); G.spawnPoints.push(p.clone()); last = p; if (k%3===1){ lamp(p.x,p.y+1.9,p.z, k%2?0xff5040:0x7a70ff, 8, 7, true); addMesh(new THREE.OctahedronGeometry(0.13), glow(k%2?0xff5040:0x9a90ff,2), p.x,p.y+2.2,p.z); } }
   for (let i=0;i<count*3;i++){ const q = rand(1,4), a = Math.random()<0.5?-1:1; L.push([a*rand(5,16),rand(-9,9),rand(-count*2-5,4), q,q*rand(0.6,1.6),q, 0x3a3548, [rand(0,3),rand(0,3),0]]); } scatter(new THREE.DodecahedronGeometry(1,0), facet, L);
@@ -1460,7 +1472,7 @@ function buildVoid(count, menace){
 }
 function buildTower(steps, menace){
   const T = theme('concrete'), top = 1+steps; scene.background.set(0x060a10); scene.fog.color.set(0x060a10); scene.fog.density = 0.05; hemi.color.set(0xa8b8d8); hemi.intensity = 0.55;
-  slab(0,-0.5,0, 31,1,31, T.floor); for (const q of [-15,15]){ slab(0,5,q, 31,10,0.5, T.wall); slab(q,5,0, 0.5,10,31, T.wall); } slab(0,top/2,0, 1.8,top,1.8, T.wall);
+  slab(0,-0.5,0, 31,1,31, T.floor); const H = top+7; for (const q of [-15,15]){ slab(0,H/2,q, 31,H,0.5, T.wall); slab(q,H/2,0, 0.5,H,31, T.wall); } slab(0,H+0.2,0, 31,0.4,31, B.roof); for (const q of [-7,7]) addMesh(new THREE.BoxGeometry(0.5,0.6,31), B.rust, q,H-0.3,0); slab(0,top/2,0, 1.8,top,1.8, T.wall);
   for (let k=0;k<steps;k++){ const a = k*0.85, p = V3(Math.cos(a)*2.6,0.9+k,Math.sin(a)*2.6); slab(p.x,p.y,p.z, 1.6,0.25,1.6, k%4===3?B.hazard:B.steel); G.spawnPoints.push(p.clone().setY(p.y+0.13)); if (k%3===1){ lamp(p.x*1.1,p.y+1.3,p.z*1.1, 0xff5038, 8, 6, true); addMesh(new THREE.SphereGeometry(0.07,8,6), glow(0xff5038,2.4), p.x,p.y+1.5,p.z); } }
   slab(0,top+0.15,0, 3.4,0.3,3.4, T.wall); for (let i=0;i<26;i++){ const a = rand(0,6.28), d = rand(4,13); G.spawnPoints.push(V3(Math.cos(a)*d,0,Math.sin(a)*d)); }
   addText('CLIMB', 0,2,0.92, 0,0, 1.6, '#b01010', 90); G.spawn = V3(0,0.3,7); G.yaw = 0; makeExit(V3(0,top+0.3,0));
@@ -1673,7 +1685,7 @@ function mineStep(dt){
   if (mapStep(dt, head)) return; tapStep(); if (G.state !== 'mine') return;
   if (G.lava && Math.hypot(head.x-G.lava.x,head.z-G.lava.z) < G.lava.r && head.y < G.lava.y+0.62) return fell('You fell in the lava.');
   if (pickHand.parent !== RH.grip) RH.grip.add(pickHand); const LH = handBy('left'); if (wrist.parent !== LH.grip) LH.grip.add(wrist);
-  pickHand.visible = M_.pick >= 0 && !O.hammer; wrist.visible = true; RH.grip.updateMatrixWorld(true); G.pickCool = (G.pickCool || 0)-dt;
+  pickHand.visible = M_.pick >= 0 && !O.hammer && !O.promo; wrist.visible = true; RH.grip.updateMatrixWorld(true); G.pickCool = (G.pickCool || 0)-dt;
   [[0,0.2,-0.37],[0,-0.2,-0.37],[0,0,-0.44]].forEach((q,i) => pickTip[i].set(...q).applyMatrix4(RH.grip.matrixWorld));
   const speed = pickTip[0].distanceTo(pickOld[0])/Math.max(dt,1e-3);
   for (const o of G.ores){
@@ -1977,7 +1989,7 @@ function seeded(place, fn){ if (!netOn()) return fn(); let h = 2166136261; for (
 function makeAvatar(){
   const g = new THREE.Group(), mat = lam({}), av = {g, head:new THREE.Group(), torso:new THREE.Group(), mat, yaw:null, arms:[], hands:[new THREE.Group(),new THREE.Group()], tool:new THREE.Group(), ears:null}; g.add(av.head,av.torso,...av.hands); av.hands[1].add(av.tool);
   for (let i=0;i<2;i++){ const m = {up:new THREE.Mesh(cyl(0.049,0.064,1,12),mat), lo:new THREE.Mesh(cyl(0.046,0.05,1,12),mat), sh:new THREE.Mesh(ball(0.066,12),mat), el:new THREE.Mesh(ball(0.05,12),mat)}; g.add(m.up,m.lo,m.sh,m.el); av.arms.push(m); }
-  av.tag = textPlane(' ',0.62,0.15,'#ffffff',66); av.tag.renderOrder = 20; g.add(av.tag); av.own = textPlane('OWNER',0.4,0.11,'#ffcc33',80); av.own.visible = false; g.add(av.own); av.wave = eyeGlow(g,0,0,0,0x5affa0,0.32,0); return av;
+  av.tag = textPlane(' ',0.62,0.15,'#ffffff',66); av.tag.renderOrder = 20; g.add(av.tag); av.own = textPlane('OWNER',0.4,0.11,'#ffcc33',80); av.own.visible = false; g.add(av.own); av.mod = textPlane('MOD',0.3,0.11,'#6ab8ff',80); av.mod.visible = false; g.add(av.mod); av.wave = eyeGlow(g,0,0,0,0x5affa0,0.32,0); return av;
 }
 function dressAvatar(av, p){
   const w = {}; for (const id of p.c) if (typeof id === 'string'){ const it = itemOf(id); if (it && !it.parts) w[it.slot] = id; } const f = w.fur; w.fur = FUR[f] ?? DEFAULT_FUR;
@@ -1995,15 +2007,15 @@ const PK = 200, qk = q => [q.x,q.y,q.z,q.w].map(v => Math.round(v*999)), pk = v 
 const goodNums = (a,n) => Array.isArray(a) && a.length === n && a.every(v => Number.isInteger(v) && Math.abs(v) < 2e5);
 function pose21(){ const q = new THREE.Quaternion(), L = handBy('left'), R2 = handBy('right'), out = [...pk(headPos()), ...qk(camera.getWorldQuaternion(q))]; for (const h of [L,R2]) out.push(...pk(h.last), ...qk(h.grip.getWorldQuaternion(q))); return out; }
 function myPacket(){
-  const place = placeOf(), p = {n:Net.name, c:Object.values(C.worn), k:M_.pack, lv:R.lvl, pl:place, h:pose21(), t:O.hammer ? 'H' : G.state === 'mine' && M_.pick >= 0 ? M_.pick : null, z:Math.round(clamp(G.noise||0,0,1)*9), tag:O.tag ? 1 : 0, v:Net.voice, b:G.state === 'dying' || G.state === 'won' ? 1 : 0};
+  const place = placeOf(), p = {n:Net.name, c:Object.values(C.worn), k:M_.pack, lv:R.lvl, pl:place, h:pose21(), t:O.hammer ? 'H' : O.promo ? 'G' : G.state === 'mine' && M_.pick >= 0 ? M_.pick : null, z:Math.round(clamp(G.noise||0,0,1)*9), tag:O.tag ? 1 : 0, v:Net.voice, b:G.state === 'dying' || G.state === 'won' ? 1 : 0};
   if (netOn() && isHost() && (G.state === 'level' || G.state === 'mine') && others().length) p.m = G.statues.slice(0,8).map(s => [parseInt(String(s.sid).replace(/^.*hunter/,'')) || 0, ...pk(s.g.position), Math.round(s.g.rotation.y*100), s.moving ? 1 : 0, s.active ? 1 : 0]);
   return p;
 }
 function hear(id, d, extra={}){ // a player's latest state arrived
   if (!d || typeof d !== 'object' || !goodNums(d.h,21)) return; let o = Net.players.get(id); if (!o){ if (Net.players.size > 15) return; o = {id, av:null, c:'', last:-1, at:0}; Net.players.set(id,o); Net.dirty = true; if (Net.greet) msg(`${nameOf(d.n)} joined`,2); sfx('key'); }
-  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.t = d.t === 'H' ? 'H' : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
+  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.mod = !!extra.mod && !o.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.t = d.t === 'H' || d.t === 'G' ? d.t : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
   if (!o.av){ o.av = makeAvatar(); scene.add(o.av.g); o.av.hp = V3(o.h[0],o.h[1],o.h[2]).divideScalar(PK); o.av.hq = new THREE.Quaternion(); o.av.hands.forEach((h,i) => h.position.set(...o.h.slice(7+i*7,10+i*7)).divideScalar(PK)); }
-  const sig = JSON.stringify([cs,o.k,o.n,o.lv]); if (sig !== o.c){ o.c = sig; dressAvatar(o.av,{c:cs,k:o.k,n:o.n,lv:o.lv}); } const tk = String(o.t); if (tk !== o.tk){ o.tk = tk; const T2 = o.av.tool; T2.clear(); if (o.t === 'H') T2.add(hammer.clone()), T2.children[0].visible = true; else if (o.t !== null) T2.add(pickModel(o.t)); }
+  const sig = JSON.stringify([cs,o.k,o.n,o.lv]); if (sig !== o.c){ o.c = sig; dressAvatar(o.av,{c:cs,k:o.k,n:o.n,lv:o.lv}); } const tk = String(o.t); if (tk !== o.tk){ o.tk = tk; const T2 = o.av.tool; T2.clear(); if (o.t === 'H') T2.add(hammer.clone()), T2.children[0].visible = true; else if (o.t === 'G') T2.add(promoHammer.clone()), T2.children[0].visible = true; else if (o.t !== null) T2.add(pickModel(o.t)); }
   o.mon = Array.isArray(d.m) ? d.m.slice(0,8).filter(a => goodNums(a,7)) : null; if (Array.isArray(d.v) && !Net.muted.has(o.uid || id)) for (const q of d.v.slice(0,5)) if (Array.isArray(q) && Number.isInteger(q[0]) && typeof q[1] === 'string' && q[1].length < 320 && (q[0] > o.last || q[0] < o.last-500)){ o.last = q[0]; if (o.place === placeOf()) playVoice(o,q[1]); }
 }
 function gone(id){ const o = Net.players.get(id); if (!o) return; o.gone = true; if (o.av){ scene.remove(o.av.g); o.av.g.traverse(q => q.geometry?.dispose()); } o.pan?.disconnect(); Net.players.delete(id); Net.dirty = true; if (Net.greet) msg(`${nameOf(o.n)} left`,1.5); }
@@ -2023,21 +2035,22 @@ function playVoice(o, t){ if (!ac) return; const a = unsqueeze(t); if (!a) retur
 
 // ---- connections
 async function roomLink(){ // claude.ai: people signed in and invited to this page
-  const room = await window.claude.use('room'); if (!room) return null; const [user,db] = await Promise.all([window.claude.use('user').catch(() => null), window.claude.use('db').catch(() => null)]), uid = user ? await user.id() : null; let R1 = null, off = [], ownerId = null, bans2 = {}; const isOut = id => { const u = id && bans2[id]; return u !== undefined && u !== null && (u === -1 || u > Date.now()); };
-  if (db){ db.doc('info/owner').onSnapshot(s => { ownerId = s.exists ? s.data().id : null; if (isOwner && uid && ownerId !== uid && !s.metadata?.fromCache) db.doc('info/owner').set({id:uid}).catch(() => {}); }, () => {}); db.collection('bans').onSnapshot(s => { bans2 = {}; s.docs.forEach(d => bans2[d.id] = d.data().until); const u = uid && bans2[uid]; if (u !== undefined && !isOwner && (u === -1 || u > Date.now())) youAreOut('ban',u); else if (Net.banned && Net.banned.k === 'ban') Net.banned = null, showStatus(); }, () => {}); }
+  const room = await window.claude.use('room'); if (!room) return null; const [user,db] = await Promise.all([window.claude.use('user').catch(() => null), window.claude.use('db').catch(() => null)]), uid = user ? await user.id() : null; let R1 = null, off = [], ownerId = null, bans2 = {}, mods = {}; const isOut = id => { const u = id && bans2[id]; return u !== undefined && u !== null && (u === -1 || u > Date.now()); };
+  if (db){ db.doc('info/owner').onSnapshot(s => { ownerId = s.exists ? s.data().id : null; if (isOwner && uid && ownerId !== uid && !s.metadata?.fromCache) db.doc('info/owner').set({id:uid}).catch(() => {}); }, () => {}); db.collection('bans').onSnapshot(s => { bans2 = {}; s.docs.forEach(d => bans2[d.id] = d.data().until); const u = uid && bans2[uid]; if (u !== undefined && !isOwner && (u === -1 || u > Date.now())) youAreOut('ban',u); else if (Net.banned && Net.banned.k === 'ban') Net.banned = null, showStatus(); }, () => {}); db.collection('mods').onSnapshot(s => { mods = {}; s.docs.forEach(d => { if (d.data().on) mods[d.id] = 1; }); iAmMod(uid && mods[uid]); }, () => {}); }
   const tr = {kind:'room', id:'', send(p){ R1?.presence({s:p}).catch(() => {}); }, leave(){ for (const f of off) f(); off = []; const old = R1; R1 = null; old?.leave().catch(() => {}); room.presence({srv:null}).catch(() => {}); }, async join(n){ for (const f of off) f(); off = []; const old = R1; R1 = null; if (old) await old.leave().catch(() => {}); R1 = await room.join('still-'+n); if (Net.banned?.k === 'ban'){ tr.leave(); return; }
-      off.push(R1.onPeers(ch => { for (const p of ch.peers) if (p.sameTab) tr.id = p.peer; for (const p of [...ch.joined,...ch.updated]) if (!p.sameTab && p.kind === 'viewer' && !isOut(p.by)) hear(p.peer,p.presence.s,{uid:p.by, owner:!!p.by && p.by === ownerId}); for (const p of ch.left) gone(p.peer); }, e => lost(e?.code)), R1.on('mod', m => { const d = m.data; if (d && d.to === tr.id) youAreOut(d.act === 'ban' ? 'ban' : 'kick', d.until); }, () => {}));
+      off.push(R1.onPeers(ch => { for (const p of ch.peers) if (p.sameTab) tr.id = p.peer; for (const p of [...ch.joined,...ch.updated]) if (!p.sameTab && p.kind === 'viewer' && !isOut(p.by)){ const k = p.presence.k; if (k && k.to === tr.id && p.by && mods[p.by] && !Net.mod && !isOwner && !Net.banned) return youAreOut('kick',0); hear(p.peer,p.presence.s,{uid:p.by, owner:!!p.by && p.by === ownerId, mod:!!p.by && !!mods[p.by]}); } for (const p of ch.left) gone(p.peer); }, e => lost(e?.code)), R1.on('mod', m => { const d = m.data; if (d && d.to === tr.id) youAreOut(d.act === 'ban' ? 'ban' : 'kick', d.until); }, () => {}));
       Net.lobby?.(); room.presence({srv:n}).catch(() => {}); },
-    async mod(act, o, ms){ const until = ms < 0 ? -1 : Date.now()+ms; if (act === 'ban' && db && o.uid) await db.doc('bans/'+o.uid).set({until}).catch(() => msg('Could not save the ban.',2)); await R1.emit('mod',{to:o.id, act, until}).catch(() => {}); }, async unban(){ if (db) for (const id of Object.keys(bans2)) await db.doc('bans/'+id).delete().catch(() => {}); }};
+    async promote(o, on){ await (on ? db.doc('mods/'+o.uid).set({on:true}) : db.doc('mods/'+o.uid).delete()).catch(() => msg('Could not save that. Try again.',2)); },
+    async mod(act, o, ms){ if (!isOwner){ const r = R1; r?.presence({k:{to:o.id}}).catch(() => {}); setTimeout(() => r?.presence({k:null}).catch(() => {}),4000); return; } const until = ms < 0 ? -1 : Date.now()+ms; if (act === 'ban' && db && o.uid && mods[o.uid]) db.doc('mods/'+o.uid).delete().catch(() => {}); if (act === 'ban' && db && o.uid) await db.doc('bans/'+o.uid).set({until}).catch(() => msg('Could not save the ban.',2)); await R1.emit('mod',{to:o.id, act, until}).catch(() => {}); }, async unban(){ if (db) for (const id of Object.keys(bans2)) await db.doc('bans/'+id).delete().catch(() => {}); }};
   room.onConnection(up => { clearTimeout(tr.dropT); if (up){ if (Net.state === 'again' && R1){ Net.state = 'online'; Net.dirty = true; showStatus(); } } else tr.dropT = setTimeout(() => { if (netOn()){ Net.state = 'again'; Net.why = 'Connection lost. Reconnecting…'; Net.dirty = true; showStatus(); } },2500); }, () => {});
   room.onPeers(ch => { const c = {}; for (const p of ch.peers){ const n = p.presence.srv; if (Number.isInteger(n)) c[n] = (c[n]||0)+1; } Net.counts = c; Net.dirty = true; }, () => {});
   return tr;
 }
 function siteLink(){ // your own website: talks to server.js
   return new Promise(done => { let ws, settled = false, tr, knock = 0; const go = () => { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://')+location.host+'/ws'); let cid = store.get('still_cid',null); if (!cid){ cid = [...crypto.getRandomValues(new Uint8Array(12))].map(x => x.toString(16).padStart(2,'0')).join(''); store.set('still_cid',cid); }
-      ws.onopen = () => ws.send(JSON.stringify({t:'hi', cid, key:store.get('still_key','')})); ws.onclose = () => { if (!settled){ if (Net.banned || ++knock > 40){ settled = true; return done(null); } const e = document.getElementById('net'); if (e && knock > 1) e.textContent = 'Waking the server up… this can take a minute.'; setTimeout(go,Math.min(4000,800*knock)); } else if (!Net.banned){ Net.state = 'again'; Net.why = 'Connection lost. Reconnecting…'; Net.dirty = true; showStatus(); for (const id of [...Net.players.keys()]) gone(id); setTimeout(go,3000); } };
-      ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch(x){ return; } if (m.t === 'hi'){ tr.id = m.id; isOwner = !!m.owner; Net.counts = m.counts || {}; if (!settled){ settled = true; done(tr); } else { tr.join(Net.server); Net.state = 'online'; showStatus(); } } else if (m.t === 'p') hear(m.id,m.d,{uid:m.id,owner:m.o}); else if (m.t === 'x') gone(m.id); else if (m.t === 'n'){ Net.counts = m.counts || {}; Net.dirty = true; } else if (m.t === 'out') youAreOut(m.act,m.until); else if (m.t === 'full') msg('That server is full.',2); else if (m.t === 'in'){ Net.server = m.n; Net.dirty = true; } }; };
-    tr = {kind:'site', id:'', leave(){ ws.close(); }, send(p){ if (ws.readyState === 1 && ws.bufferedAmount < 20000) ws.send(JSON.stringify({t:'p',d:p})); }, async join(n){ ws.send(JSON.stringify({t:'join',n})); }, async mod(act,o,ms){ ws.send(JSON.stringify({t:'mod',act,id:o.id,ms})); }, async unban(){ ws.send(JSON.stringify({t:'mod',act:'unban'})); }, report(o){ ws.send(JSON.stringify({t:'report',id:o.id})); }}; try { go(); } catch(e){ done(null); } });
+      ws.onopen = () => ws.send(JSON.stringify({t:'hi', cid, key:store.get('still_key',''), pass:store.get('still_mod','')})); ws.onclose = () => { if (!settled){ if (Net.banned || ++knock > 40){ settled = true; return done(null); } const e = document.getElementById('net'); if (e && knock > 1) e.textContent = 'Waking the server up… this can take a minute.'; setTimeout(go,Math.min(4000,800*knock)); } else if (!Net.banned){ Net.state = 'again'; Net.why = 'Connection lost. Reconnecting…'; Net.dirty = true; showStatus(); for (const id of [...Net.players.keys()]) gone(id); setTimeout(go,3000); } };
+      ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch(x){ return; } if (m.t === 'hi'){ tr.id = m.id; isOwner = !!m.owner; iAmMod(m.mod); Net.counts = m.counts || {}; if (!settled){ settled = true; done(tr); } else { tr.join(Net.server); Net.state = 'online'; showStatus(); } } else if (m.t === 'p') hear(m.id,m.d,{uid:m.id,owner:m.o,mod:m.g}); else if (m.t === 'role'){ store.set('still_mod',m.mod ? m.pass : ''); iAmMod(m.mod); } else if (m.t === 'x') gone(m.id); else if (m.t === 'n'){ Net.counts = m.counts || {}; Net.dirty = true; } else if (m.t === 'out') youAreOut(m.act,m.until); else if (m.t === 'full') msg('That server is full.',2); else if (m.t === 'in'){ Net.server = m.n; Net.dirty = true; } }; };
+    tr = {kind:'site', id:'', leave(){ ws.close(); }, send(p){ if (ws.readyState === 1 && ws.bufferedAmount < 20000) ws.send(JSON.stringify({t:'p',d:p})); }, async join(n){ ws.send(JSON.stringify({t:'join',n})); }, async mod(act,o,ms){ ws.send(JSON.stringify({t:'mod',act,id:o.id,ms})); }, async promote(o,on){ ws.send(JSON.stringify({t:'mod',act:'promote',id:o.id,on})); }, async unban(){ ws.send(JSON.stringify({t:'mod',act:'unban'})); }, report(o){ ws.send(JSON.stringify({t:'report',id:o.id})); }}; try { go(); } catch(e){ done(null); } });
 }
 // keep trying: 1, 2, 4, 8 and then every 15 seconds
 const FINAL = {not_permitted:'Playing alone. You need an invite from the owner to join servers.', not_granted:'Playing alone. Sign in to Claude and get an invite from the owner.', revoked:'Your invite was removed, so you are playing alone.'};
@@ -2057,7 +2070,7 @@ function netStep(dt){
   if (Net.dirty){ Net.dirty = false; serverBoardDraw(); showStatus(); } if (!Net.tr) return; Net.sendT -= dt; if (netOn() && Net.sendT <= 0 && renderer.xr.isPresenting){ Net.sendT = 1/22; if (Net.voice.length && performance.now()-Net.voiceAt > 260) Net.voice = []; Net.tr.send(myPacket()); }
   const place = placeOf(), k = Math.min(1,dt*14), cam = headPos(), now = performance.now(); for (const o of Net.players.values()){ if (now-o.at > 12000){ gone(o.id); continue; } const av = o.av; if (!av) continue; av.g.visible = o.place === place && place !== ''; if (!av.g.visible) continue; const h = o.h, to = V3(h[0],h[1],h[2]).divideScalar(PK), jump = to.distanceTo(av.hp) > 3 ? 1 : k, q = new THREE.Quaternion();
     av.hp.lerp(to,jump); av.hq.slerp(q.set(h[3],h[4],h[5],h[6]).normalize(),jump); av.hands.forEach((g,i) => { const a = 7+i*7; g.position.lerp(V3(h[a],h[a+1],h[a+2]).divideScalar(PK),jump); g.quaternion.slerp(q.set(h[a+3],h[a+4],h[a+5],h[a+6]).normalize(),jump); }); poseAvatar(av,dt); o.loud = Math.max(0,(o.loud||0)-dt*3);
-    av.tag.position.copy(av.hp).y += 0.42; av.tag.quaternion.copy(camera.getWorldQuaternion(q)); av.own.visible = o.owner && o.tag; av.own.position.copy(av.hp).y += 0.55; av.own.quaternion.copy(av.tag.quaternion); av.wave.position.copy(av.hp).y -= 0.03; av.wave.material.opacity = o.loud*0.6; av.head.scale.setScalar(1+o.loud*0.05); if (o.pan) setPannerPos(o.pan,av.hp); if (av.ears) for (const e of av.ears.userData.ears) e.rotation.z = -e.userData.q*(0.42+Math.sin(now*0.0013+e.userData.q)*0.06); }
+    av.tag.position.copy(av.hp).y += 0.42; av.tag.quaternion.copy(camera.getWorldQuaternion(q)); av.own.visible = o.owner && o.tag; av.own.position.copy(av.hp).y += 0.55; av.own.quaternion.copy(av.tag.quaternion); av.mod.visible = o.mod; av.mod.position.copy(av.own.position); av.mod.quaternion.copy(av.tag.quaternion); av.wave.position.copy(av.hp).y -= 0.03; av.wave.material.opacity = o.loud*0.6; av.head.scale.setScalar(1+o.loud*0.05); if (o.pan) setPannerPos(o.pan,av.hp); if (av.ears) for (const e of av.ears.userData.ears) e.rotation.z = -e.userData.q*(0.42+Math.sin(now*0.0013+e.userData.q)*0.06); }
   if (Net.panel) panelStep(dt);
 }
 const asPlayer = (o, fn) => { const s = AS, n = G.noise; AS = o; if (o) G.noise = Math.max(o.nz, G.pickCool > 0 ? 0 : 0); try { return fn(); } finally { AS = s; G.noise = n; } };
@@ -2073,14 +2086,18 @@ function followMonster(st, dt, O2){
 }
 // ---- hitting a real player with the ban hammer
 function hammerPlayers(head){ for (const o of others()) if (Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42 && !o.owner){ removePlayer(o,'ban'); return true; } return false; }
-function removePlayer(o, act){ const [ms,label] = DUR[O.dur]; Net.tr.mod(act,o,ms); thud(); splat(o.av.hp.clone(),'ape',1.2); popText(act === 'ban' ? `BANNED ${label}` : 'KICKED',o.av.hp.clone(),0xff3020); msg(`${nameOf(o.n)}\n${act === 'ban' ? 'banned: '+label : 'kicked'}`,3); if (Net.tr.kind === 'site') return; setTimeout(() => gone(o.id),400); }
+function promotePlayers(head){ for (const o of others()) if (Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42 && !o.owner){ setMod(o,!o.mod); return true; } return false; }
+function setMod(o, on){ if (!isOwner || !Net.tr) return; if (Net.tr.kind === 'room' && !o.uid) return msg('Could not promote them.\nTry again in a moment.',2.5); Net.tr.promote(o,on); sfx(on ? 'level' : 'deny'); const at = o.av.hp.clone(); puff(at,on ? 40 : 14,on ? {c:[0xffc830,0x3a9cff,0xffffff],s:0.07,v:2,up:0.8,life:1.1,glow:1} : {c:0x8a8f98,s:0.12,v:0.8,life:0.8}); popText(on ? 'PROMOTED TO MOD' : 'NOT A MOD NOW',at,on ? 0xffc830 : 0xb0b8c0); msg(`${nameOf(o.n)}\n${on ? 'is a mod now' : 'is not a mod anymore'}`,3); }
+function iAmMod(on){ on = !!on && !isOwner; if (on === Net.mod) return; const was = Net.mod; Net.mod = on; Net.dirty = true; if (on){ sfx('level'); msg('YOU ARE A MOD!\nPress X to kick players.',5); } else if (was) msg('You are not a mod anymore.',3); if (Net.panel) playersMenu(); }
+const canKick = o => !o.owner && (isOwner || (Net.mod && !o.mod));
+function removePlayer(o, act){ if (!canKick(o) || (act === 'ban' && !isOwner)) return; const [ms,label] = DUR[O.dur]; Net.tr.mod(act,o,ms); thud(); splat(o.av.hp.clone(),'ape',1.2); popText(act === 'ban' ? `BANNED ${label}` : 'KICKED',o.av.hp.clone(),0xff3020); msg(`${nameOf(o.n)}\n${act === 'ban' ? 'banned: '+label : 'kicked'}`,3); if (Net.tr.kind === 'site') return; setTimeout(() => gone(o.id),400); }
 // ---- the players menu (everyone has it): mute, report, and kick or ban for the owner
 function playersMenu(open=true){
   if (Net.panel){ Net.panel.g.parent?.remove(Net.panel.g); Net.panel = null; } if (!open) return; const g = new THREE.Group(), L = [...Net.players.values()].slice(0,8); g.position.set(0,0.27,-0.1); g.rotation.x = -0.45; handBy('left').grip.add(g); const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.42,0.52), new THREE.MeshBasicMaterial({color:0x0a1014,transparent:true,opacity:0.93})); bg.position.set(0,0.03,-0.006); g.add(bg);
   const btns = [], text = (t,x,y,w,h,c='#fff',s=44) => { const m = textPlane(t,w,h,c,s,null,384); m.position.set(x,y,0.001); g.add(m); }, but = (t,x,y,w,c,fn) => { const b = new THREE.Group(); b.position.set(x,y,0); b.add(new THREE.Mesh(bx(w,0.038,0.012), new THREE.MeshBasicMaterial({color:c}))); const m = textPlane(t,w-0.008,0.032,'#fff',46,null,256); m.position.z = 0.0075; b.add(m); g.add(b); btns.push({b,fn}); };
-  text('PLAYERS',0,0.262,0.3,0.036,'#ffd45a',56); text(netOn() ? `Server ${Net.server}   You: ${nameOf(Net.name)}` : Net.state === 'offline' ? 'You are playing alone' : 'Connecting…',0,0.226,0.4,0.026,'#9fd8c0',40); if (!L.length) text(netOn() ? (waiting() ? `${waiting()} on the page, not in VR yet.` : 'Nobody else is here yet.') : (Net.why || 'Connecting…').slice(0,60),0,0.13,0.38,0.03,'#c8d0d4',36);
-  L.forEach((o,i) => { const y = 0.185-i*0.044, key = o.uid || o.id, m = Net.muted.has(key); text(nameOf(o.n),-0.12,y,0.17,0.032,o.owner ? '#ffcc33' : '#ffffff',50); but(m ? 'UNMUTE' : 'MUTE',0.012,y,0.075,m ? 0x8a5a14 : 0x33404a,() => { m ? Net.muted.delete(key) : Net.muted.add(key); store.set('still_muted',[...Net.muted].slice(-200)); playersMenu(); });
-    if (isOwner && !o.owner){ but('KICK',0.09,y,0.066,0x8a4a14,() => { removePlayer(o,'kick'); setTimeout(() => Net.panel && playersMenu(),900); }); but('BAN',0.163,y,0.066,0x8a1414,() => { removePlayer(o,'ban'); setTimeout(() => Net.panel && playersMenu(),900); }); } else if (Net.tr?.report && !o.owner) but(o.rep ? 'SENT' : 'REPORT',0.128,y,0.13,0x6a2020,() => { if (!o.rep){ o.rep = true; Net.tr.report(o); Net.muted.add(key); msg('Reported and muted.',2); } playersMenu(); }); });
+  text('PLAYERS',0,0.262,0.3,0.036,'#ffd45a',56); text(netOn() ? `Server ${Net.server}   You: ${nameOf(Net.name)}${Net.mod ? '   MOD' : ''}` : Net.state === 'offline' ? 'You are playing alone' : 'Connecting…',0,0.226,0.4,0.026,'#9fd8c0',40); if (!L.length) text(netOn() ? (waiting() ? `${waiting()} on the page, not in VR yet.` : 'Nobody else is here yet.') : (Net.why || 'Connecting…').slice(0,60),0,0.13,0.38,0.03,'#c8d0d4',36);
+  L.forEach((o,i) => { const y = 0.185-i*0.044, key = o.uid || o.id, m = Net.muted.has(key); text(nameOf(o.n),-0.12,y,0.17,0.032,o.owner ? '#ffcc33' : o.mod ? '#6ab8ff' : '#ffffff',50); but(m ? 'UNMUTE' : 'MUTE',0.012,y,0.075,m ? 0x8a5a14 : 0x33404a,() => { m ? Net.muted.delete(key) : Net.muted.add(key); store.set('still_muted',[...Net.muted].slice(-200)); playersMenu(); });
+    if (canKick(o)) but('KICK',0.09,y,0.066,0x8a4a14,() => { removePlayer(o,'kick'); setTimeout(() => Net.panel && playersMenu(),900); }); if (isOwner && !o.owner){ but('BAN',0.163,y,0.066,0x8a1414,() => { removePlayer(o,'ban'); setTimeout(() => Net.panel && playersMenu(),900); }); } else if (Net.tr?.report && !o.owner) but(o.rep ? 'SENT' : 'REPORT',canKick(o) ? 0.163 : 0.128,y,canKick(o) ? 0.066 : 0.13,0x6a2020,() => { if (!o.rep){ o.rep = true; Net.tr.report(o); Net.muted.add(key); msg('Reported and muted.',2); } playersMenu(); }); });
   but(Net.cap ? (Net.talk ? 'MY MIC: ON' : 'MY MIC: OFF') : 'NO MIC',-0.1,-0.19,0.17,Net.cap && Net.talk ? 0x1f8a3a : 0x5a2020,() => { if (!Net.cap) msg('Turn the mic on from the page\nbefore you enter VR.',3); else Net.talk = !Net.talk; playersMenu(); }); but('CLOSE',0.1,-0.19,0.17,0x33333d,() => playersMenu(false)); if (isOwner) but('Ban length: '+DUR[O.dur][1],0,-0.145,0.24,0x33333d,() => { O.dur = (O.dur+1)%DUR.length; playersMenu(); }); Net.panel = {g,btns,cool:0.35};
 }
 function panelStep(dt){ const p = Net.panel; p.cool -= dt; if (p.cool > 0) return; const R2 = handBy('right'); R2.grip.updateMatrixWorld(true); const tip = V3(0,0,-0.07).applyMatrix4(R2.grip.matrixWorld); for (const q of p.btns) if (q.b.getWorldPosition(V3()).distanceTo(tip) < 0.036){ pulse(R2,0.5,50); sfx('click'); p.cool = 0.4; q.fn(); return; } }
@@ -2090,7 +2107,8 @@ function serverBoardDraw(){ if (!G.srv) return; G.srv.title.userData.redraw(netO
 
 // ------------------------------------------------------------ owner menu & ban hammer
 const DUR = [[60e3,'1 min'],[600e3,'10 min'],[3600e3,'1 hour'],[86400e3,'1 day'],[604800e3,'1 week'],[-1,'FOREVER']];
-const O = {open:false, fly:false, plat:false, noclip:false, jump:false, freeze:false, hammer:false, tag:false, dur:2, buttons:[], panel:null, xWas:false, cool:0, plats:[null,null], headLast:V3(), hitCool:0};
+// hammer speed is measured from your body, so snap turns and teleports never count as a swing
+const O = {open:false, fly:false, plat:false, noclip:false, jump:false, freeze:false, hammer:false, promo:false, tag:false, dur:2, buttons:[], panel:null, xWas:false, cool:0, plats:[null,null], headLast:V3(), hitCool:0};
 const hammer = new THREE.Group();
 {
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.55,8), new THREE.MeshStandardMaterial({color:0x5a3a1e}));
@@ -2098,6 +2116,14 @@ const hammer = new THREE.Group();
   const head = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.26,0.14), glow(0xdd1010,1.2)); head.position.z = -0.55; hammer.add(head);
   const lab = textPlane('BAN', 0.2, 0.1, '#fff', 80); lab.rotation.y = Math.PI/2; lab.position.set(0.062,0,-0.55); hammer.add(lab);
   hammer.visible = false;
+}
+const promoHammer = new THREE.Group();
+{
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.55,8), new THREE.MeshStandardMaterial({color:0x2a3a66}));
+  handle.rotation.x = Math.PI/2; handle.position.z = -0.25; promoHammer.add(handle);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.26,0.14), glow(0xffb818,1.1)); head.position.z = -0.55; promoHammer.add(head);
+  for (const q of [-1,1]){ const cap = new THREE.Mesh(new THREE.BoxGeometry(0.135,0.03,0.155), glow(0x2a8cff,1.4)); cap.position.set(0,q*0.13,-0.55); promoHammer.add(cap); const lab = textPlane('MOD',0.2,0.1,'#10204a',80); lab.rotation.y = q*Math.PI/2; lab.position.set(q*0.062,0,-0.55); promoHammer.add(lab); }
+  promoHammer.visible = false;
 }
 const ownerTag = textPlane('OWNER', 0.6, 0.18, '#ffcc33', 110); scene.add(ownerTag); ownerTag.visible = false;
 function buildMenu(){
@@ -2110,7 +2136,7 @@ function buildMenu(){
   const items = [
     ['Fly (hold A)','fly',O.fly],['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Super Jump','jump',O.jump],
     ['Freeze Monsters','freeze',O.freeze],['Ban Hammer','hammer',O.hammer],['Ban: '+DUR[O.dur][1],'dur',false],['Owner Tag','tag',O.tag],
-    ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Close','close',false]];
+    ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Promote Hammer','promo',O.promo],['Close','close',false]];
   items.forEach(([label,act,on],i) => {
     const b = new THREE.Group(); b.position.set(-0.075+(i%2)*0.15, 0.2-Math.floor(i/2)*0.05, 0); O.panel.add(b);
     b.add(new THREE.Mesh(new THREE.BoxGeometry(0.14,0.04,0.01), new THREE.MeshBasicMaterial({color:on?0x1f8a3a:0x33333d})));
@@ -2126,7 +2152,8 @@ function press(act){
     case 'noclip': toggle('noclip'); P.noclip = O.noclip; break;
     case 'jump': toggle('jump'); P.jump = O.jump ? 2 : 1; break;
     case 'freeze': toggle('freeze'); break;
-    case 'hammer': toggle('hammer'); hammer.visible = O.hammer; break;
+    case 'hammer': toggle('hammer'); O.promo = false; hammer.visible = O.hammer; promoHammer.visible = false; break;
+    case 'promo': toggle('promo'); O.hammer = false; promoHammer.visible = O.promo; hammer.visible = false; if (O.promo) msg('PROMOTE HAMMER\nHit a player to make them a mod.\nHit a mod to take it away.',4); break;
     case 'dur': O.dur = (O.dur+1)%DUR.length; break;
     case 'tag': toggle('tag'); ownerTag.visible = O.tag; break;
     case 'skip': if (G.state === 'level') won(); O.open = false; break;
@@ -2160,7 +2187,7 @@ let isOwner = false;
 (async () => { try { const u = await window.claude?.use?.('user'); isOwner = (await u?.isOwner()) ?? false; } catch(e){ isOwner = false; } })();
 function ownerStep(dt){
   const L = handBy('left'), R = handBy('right');
-  if (hammer.parent !== R.grip) R.grip.add(hammer);
+  if (hammer.parent !== R.grip) R.grip.add(hammer,promoHammer);
   const x = btn(L,4), pull = h => (h.gp?.buttons[0]?.value ?? 0) > 0.6, tl = pull(L), tr = pull(R);
   if (x && !O.xWas && !isOwner && G.state !== 'sandbox') playersMenu(!Net.panel);
   // owner: X or the left trigger opens and closes the menu. The right trigger only opens it, because that hand pokes the buttons
@@ -2185,9 +2212,14 @@ function ownerStep(dt){
   });
   for (const s of allStatues()) s.frozen = O.freeze;
   if (O.tag){ ownerTag.position.copy(headPos()).y += 0.32; ownerTag.quaternion.copy(camera.getWorldQuaternion(new THREE.Quaternion())); }
+  if (O.promo && isOwner){
+    R.grip.updateMatrixWorld(true);
+    const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm); O.hitCool -= dt;
+    if (O.hitCool <= 0 && speed > 1.5 && promotePlayers(head)){ O.hitCool = 1.6; pulse(R,1,250); }
+  }
   if (O.hammer){
     R.grip.updateMatrixWorld(true);
-    const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), speed = head.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(head);
+    const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm);
     O.hitCool -= dt;
     if (O.hitCool <= 0 && speed > 1.5 && hammerPlayers(head)){ O.hitCool = 0.9; pulse(R,1,300); }
     else if (O.hitCool <= 0 && speed > 1.5) for (const st of allStatues()){

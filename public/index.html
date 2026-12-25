@@ -44,7 +44,7 @@ h1{font:700 clamp(48px,12vw,100px)/1 Georgia,serif;letter-spacing:.18em;margin:0
       <li>Touch a number on the green lobby computers to start a level. The left door is the playground.</li>
       <li>The cosmetics store and mirror are through the door behind you. Beat levels to earn shards.</li>
       <li>Level 10 is the ball pit: dig for the golden ball.</li>
-      <li>Trigger or X button: owner menu (only works for the game’s owner). Poke buttons with your right hand.</li>
+      <li>Trigger or X button: owner menu for the game’s owner, mod menu for mods. Poke buttons with your right hand.</li>
       <li>The mines are through the right door: buy a pickaxe with dots, dig ore and sell it. Everything you do gives XP and levels you up.</li>
       <li>Be the Monster, Sandbox and Simon Says are on the lobby walls. Be the Monster needs 2 or more real players.</li>
       <li>Players near you can hear you when your mic is on. Press X in the game to mute someone. Mods can kick players there too. With the mic on, a bot in the game listens for insults, slurs and sexual talk. For slurs and sexual talk it tells the owner and mods your player name, your server and which rule it was. The listening happens inside your headset: no sound or words are recorded or sent by the bot, and it can make mistakes.</li>
@@ -1849,7 +1849,7 @@ function mineStep(dt){
   if (mapStep(dt, head)) return; tapStep(); if (G.state !== 'mine') return;
   if (G.lava && Math.hypot(head.x-G.lava.x,head.z-G.lava.z) < G.lava.r && head.y < G.lava.y+0.62) return fell('You fell in the lava.');
   if (pickHand.parent !== RH.grip) RH.grip.add(pickHand); const LH = handBy('left'); if (wrist.parent !== LH.grip) LH.grip.add(wrist);
-  pickHand.visible = M_.pick >= 0 && !O.hammer && !O.promo; wrist.visible = true; RH.grip.updateMatrixWorld(true); G.pickCool = (G.pickCool || 0)-dt;
+  pickHand.visible = M_.pick >= 0 && !O.hammer && !O.promo && !O.kick; wrist.visible = true; RH.grip.updateMatrixWorld(true); G.pickCool = (G.pickCool || 0)-dt;
   [[0,0.2,-0.37],[0,-0.2,-0.37],[0,0,-0.44]].forEach((q,i) => pickTip[i].set(...q).applyMatrix4(RH.grip.matrixWorld));
   const speed = pickTip[0].distanceTo(pickOld[0])/Math.max(dt,1e-3);
   for (const o of G.ores){
@@ -2004,7 +2004,7 @@ function btmStep(dt){
 function btmBegin(r){ Btm.last = r.i; Btm.round = r; Btm.left = -1; const mon = r.o === myId(); Btm.was = mon ? 1 : 0; showLoading('PICKING THE\nMONSTER…',1900,() => { screechSmall(); showLoading(mon ? 'YOU ARE\nTHE MONSTER' : `HIDE!\n${MAPS[r.m][0]}`,1900,() => loadHunt(r)); }); }
 // ---- the hunt
 function loadHunt(r){
-  G.token++; clearLevel(); G.state = 'hunt'; G.level = 0; G.voidY = -40; lightPool(); scene.fog.density = 0.05; hemi.intensity = 0.6; const mon = r.o === myId(), kind = HKINDS[Btm.kind], spec = HUNTERS[kind]; seeded(`btm${r.m}-${r.i}`,MAPS[r.m][1]);
+  G.token++; clearLevel(); G.state = 'hunt'; modOff(); G.level = 0; G.voidY = -40; lightPool(); scene.fog.density = 0.05; hemi.intensity = 0.6; const mon = r.o === myId(), kind = HKINDS[Btm.kind], spec = HUNTERS[kind]; seeded(`btm${r.m}-${r.i}`,MAPS[r.m][1]);
   level.remove(G.ring); level.remove(G.disc); G.halos = (G.halos || []).filter(h => h[4] !== 0x40ff80 && h[4] !== 0xff5030); if (portalHum){ portalHum.stop(); portalHum = null; } G.exit = null; G.keys = null; G.statues = []; G.decoys = []; buildGlow();
   H_ = {r, mon, kind, spec, time:HUNT_LEN, hide:HIDE_LEN, caught:new Set(), ghost:false, over:0, overT:0, age:0, ping:0, hush:12, slow:1, lost:0};
   const far = G.spawnPoints.filter(p => p.distanceTo(G.spawn) > 7), pts = far.length ? far : [G.spawn], i = r.p.filter(id => id !== r.o).indexOf(myId()); const at = mon ? G.spawn : pts[(i*7+r.i)%pts.length].clone(); if (!mon) at.y += 0.3; respawn(at,mon ? G.yaw : (r.i+i)%6);
@@ -2333,16 +2333,16 @@ const PK = 200, qk = q => [q.x,q.y,q.z,q.w].map(v => Math.round(v*999)), pk = v 
 const goodNums = (a,n) => Array.isArray(a) && a.length === n && a.every(v => Number.isInteger(v) && Math.abs(v) < 2e5);
 function pose21(){ const q = new THREE.Quaternion(), L = handBy('left'), R2 = handBy('right'), out = [...pk(headPos()), ...qk(camera.getWorldQuaternion(q))]; for (const h of [L,R2]) out.push(...pk(h.last), ...qk(h.grip.getWorldQuaternion(q))); return out; }
 function myPacket(){
-  const place = placeOf(), p = {n:Net.name, c:Object.values(C.worn), k:M_.pack, lv:R.lvl, pl:place, h:pose21(), t:O.hammer ? 'H' : O.promo ? 'G' : G.state === 'mine' && M_.pick >= 0 ? M_.pick : null, z:Math.round(clamp(G.noise||0,0,1)*9), tag:O.tag ? 1 : 0, v:Net.voice, b:G.state === 'dying' || G.state === 'won' ? 1 : 0};
+  const place = placeOf(), p = {n:Net.name, c:Object.values(C.worn), k:M_.pack, lv:R.lvl, pl:place, h:pose21(), t:O.hammer ? 'H' : O.promo ? 'G' : O.kick ? 'K' : G.state === 'mine' && M_.pick >= 0 ? M_.pick : null, z:Math.round(clamp(G.noise||0,0,1)*9), tag:O.tag ? 1 : 0, v:Net.voice, b:G.state === 'dying' || G.state === 'won' ? 1 : 0};
   if (G.state === 'btm' || Btm.round) p.w = btmPacket(); if (G.state === 'lobby') botPacket(p);
   if (netOn() && isHost() && (G.state === 'level' || G.state === 'mine') && others().length) p.m = G.statues.slice(0,8).map(s => [parseInt(String(s.sid).replace(/^.*hunter/,'')) || 0, ...pk(s.g.position), Math.round(s.g.rotation.y*100), s.moving ? 1 : 0, s.active ? 1 : 0]);
   return p;
 }
 function hear(id, d, extra={}){ // a player's latest state arrived
   if (!d || typeof d !== 'object' || !goodNums(d.h,21)) return; let o = Net.players.get(id); if (!o){ if (Net.players.size > 15) return; o = {id, av:null, c:'', last:-1, at:0}; Net.players.set(id,o); Net.dirty = true; if (Net.greet) msg(`${nameOf(d.n)} joined`,2); sfx('key'); }
-  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.mod = !!extra.mod && !o.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.w = cleanW(d.w); o.q = cleanQ(d.q); o.ins = okInt(d.i,0,9999) ? d.i : 0; o.t = d.t === 'H' || d.t === 'G' ? d.t : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
+  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.mod = !!extra.mod && !o.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.w = cleanW(d.w); o.q = cleanQ(d.q); o.ins = okInt(d.i,0,9999) ? d.i : 0; o.t = d.t === 'H' || d.t === 'G' || (d.t === 'K' && o.mod) ? d.t : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
   if (!o.av){ o.av = makeAvatar(); scene.add(o.av.g); o.av.hp = V3(o.h[0],o.h[1],o.h[2]).divideScalar(PK); o.av.hq = new THREE.Quaternion(); o.av.hands.forEach((h,i) => h.position.set(...o.h.slice(7+i*7,10+i*7)).divideScalar(PK)); }
-  const sig = JSON.stringify([cs,o.k,o.n,o.lv]); if (sig !== o.c){ o.c = sig; dressAvatar(o.av,{c:cs,k:o.k,n:o.n,lv:o.lv}); } const tk = String(o.t); if (tk !== o.tk){ o.tk = tk; const T2 = o.av.tool; T2.clear(); if (o.t === 'H') T2.add(hammer.clone()), T2.children[0].visible = true; else if (o.t === 'G') T2.add(promoHammer.clone()), T2.children[0].visible = true; else if (o.t !== null) T2.add(pickModel(o.t)); }
+  const sig = JSON.stringify([cs,o.k,o.n,o.lv]); if (sig !== o.c){ o.c = sig; dressAvatar(o.av,{c:cs,k:o.k,n:o.n,lv:o.lv}); } const tk = String(o.t); if (tk !== o.tk){ o.tk = tk; const T2 = o.av.tool; T2.clear(); if (o.t === 'H') T2.add(hammer.clone()), T2.children[0].visible = true; else if (o.t === 'K') T2.add(kickHammer.clone()), T2.children[0].visible = true; else if (o.t === 'G') T2.add(promoHammer.clone()), T2.children[0].visible = true; else if (o.t !== null) T2.add(pickModel(o.t)); }
   o.mon = Array.isArray(d.m) ? d.m.slice(0,8).filter(a => goodNums(a,7)) : null; if (Array.isArray(d.v) && !Net.muted.has(o.uid || id)) for (const q of d.v.slice(0,5)) if (Array.isArray(q) && Number.isInteger(q[0]) && typeof q[1] === 'string' && q[1].length < 320 && (q[0] > o.last || q[0] < o.last-500)){ o.last = q[0]; if (o.place === placeOf()) playVoice(o,q[1]); }
 }
 function gone(id){ const o = Net.players.get(id); if (!o) return; o.gone = true; if (o.av){ scene.remove(o.av.g); o.av.g.traverse(q => q.geometry?.dispose()); } o.pan?.disconnect(); Net.players.delete(id); Net.dirty = true; if (Net.greet) msg(`${nameOf(o.n)} left`,1.5); }
@@ -2532,7 +2532,7 @@ function earTap(src){ // cuts what you say into sentences: near the regular, and
 function hammerPlayers(head){ for (const o of others()) if (Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42 && !o.owner){ removePlayer(o,'ban'); return true; } return false; }
 function promotePlayers(head){ for (const o of others()) if (Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42 && !o.owner){ setMod(o,!o.mod); return true; } return false; }
 function setMod(o, on){ if (!isOwner || !Net.tr) return; if (Net.tr.kind === 'room' && !o.uid) return msg('Could not promote them.\nTry again in a moment.',2.5); Net.tr.promote(o,on); sfx(on ? 'level' : 'deny'); const at = o.av.hp.clone(); puff(at,on ? 40 : 14,on ? {c:[0xffc830,0x3a9cff,0xffffff],s:0.07,v:2,up:0.8,life:1.1,glow:1} : {c:0x8a8f98,s:0.12,v:0.8,life:0.8}); popText(on ? 'PROMOTED TO MOD' : 'NOT A MOD NOW',at,on ? 0xffc830 : 0xb0b8c0); msg(`${nameOf(o.n)}\n${on ? 'is a mod now' : 'is not a mod anymore'}`,3); }
-function iAmMod(on){ on = !!on && !isOwner; if (on === Net.mod) return; const was = Net.mod; Net.mod = on; Net.dirty = true; if (on){ sfx('level'); msg('YOU ARE A MOD!\nPress X to kick players.',5); } else if (was) msg('You are not a mod anymore.',3); if (Net.panel) playersMenu(); }
+function iAmMod(on){ on = !!on && !isOwner; if (on === Net.mod) return; const was = Net.mod; Net.mod = on; Net.dirty = true; if (on){ sfx('level'); msg('YOU ARE A MOD!\nPull your trigger or press X\nfor your mod menu.',5); } else if (was){ modOff(); msg('You are not a mod anymore.',3); } if (Net.panel) playersMenu(); }
 const canKick = o => !o.owner && (isOwner || (Net.mod && !o.mod));
 function removePlayer(o, act){ if (!canKick(o) || (act === 'ban' && !isOwner)) return; const [ms,label] = DUR[O.dur]; Net.tr.mod(act,o,ms); thud(); splat(o.av.hp.clone(),'ape',1.2); popText(act === 'ban' ? `BANNED ${label}` : 'KICKED',o.av.hp.clone(),0xff3020); msg(`${nameOf(o.n)}\n${act === 'ban' ? 'banned: '+label : 'kicked'}`,3); if (Net.tr.kind === 'site') return; setTimeout(() => gone(o.id),400); }
 // ---- the players menu (everyone has it): mute, report, and kick or ban for the owner
@@ -2552,7 +2552,7 @@ function serverBoardDraw(){ if (!G.srv) return; G.srv.title.userData.redraw(netO
 // ------------------------------------------------------------ owner menu & ban hammer
 const DUR = [[60e3,'1 min'],[600e3,'10 min'],[3600e3,'1 hour'],[86400e3,'1 day'],[604800e3,'1 week'],[-1,'FOREVER']];
 // hammer speed is measured from your body, so snap turns and teleports never count as a swing
-const O = {open:false, fly:false, plat:false, noclip:false, jump:false, freeze:false, hammer:false, promo:false, tag:false, dur:2, buttons:[], panel:null, xWas:false, cool:0, plats:[null,null], headLast:V3(), hitCool:0};
+const O = {open:false, fly:false, plat:false, noclip:false, jump:false, freeze:false, hammer:false, promo:false, kick:false, tag:false, dur:2, buttons:[], panel:null, xWas:false, cool:0, plats:[null,null], headLast:V3(), hitCool:0};
 const hammer = new THREE.Group();
 {
   const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.55,8), new THREE.MeshStandardMaterial({color:0x5a3a1e}));
@@ -2569,15 +2569,24 @@ const promoHammer = new THREE.Group();
   for (const q of [-1,1]){ const cap = new THREE.Mesh(new THREE.BoxGeometry(0.135,0.03,0.155), glow(0x2a8cff,1.4)); cap.position.set(0,q*0.13,-0.55); promoHammer.add(cap); const lab = textPlane('MOD',0.2,0.1,'#10204a',80); lab.rotation.y = q*Math.PI/2; lab.position.set(q*0.062,0,-0.55); promoHammer.add(lab); }
   promoHammer.visible = false;
 }
+const kickHammer = new THREE.Group(); // the one mods get
+{
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.018,0.55,8), new THREE.MeshStandardMaterial({color:0x30343c})); handle.rotation.x = Math.PI/2; handle.position.z = -0.25; kickHammer.add(handle);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.12,0.24,0.14), glow(0x2a7cff,0.9)); head.position.z = -0.55; kickHammer.add(head);
+  for (const q of [-1,1]){ const cap = new THREE.Mesh(new THREE.BoxGeometry(0.135,0.03,0.155), glow(0xdfe8ff,1)); cap.position.set(0,q*0.12,-0.55); kickHammer.add(cap); const lab = textPlane('KICK',0.2,0.1,'#ffffff',80); lab.rotation.y = q*Math.PI/2; lab.position.set(q*0.062,0,-0.55); kickHammer.add(lab); }
+  kickHammer.visible = false;
+}
 const ownerTag = textPlane('OWNER', 0.6, 0.18, '#ffcc33', 110); scene.add(ownerTag); ownerTag.visible = false;
 function buildMenu(){
   if (O.panel){ O.panel.parent?.remove(O.panel); O.panel = null; }
   O.buttons = []; if (!O.open){ O.wasOpen = false; return; }
   const left = handBy('left'); O.panel = new THREE.Group(); O.panel.position.set(0,0.31,-0.12); O.panel.rotation.x = -0.45; left.grip.add(O.panel); if (!O.wasOpen){ const g = O.panel; tween(0.22,k => g.scale.setScalar(Math.max(0.01,easeBack(k)))); } O.wasOpen = true;
-  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.32,0.6), new THREE.MeshBasicMaterial({color:0x0b0b10, transparent:true, opacity:0.9}));
-  bg.position.set(0,-0.012,-0.005); O.panel.add(bg);
-  const title = textPlane('OWNER MENU', 0.3, 0.04, '#ff5544', 44); title.position.set(0,0.245,0); O.panel.add(title);
-  const items = [
+  const bg = new THREE.Mesh(new THREE.PlaneGeometry(0.32,isOwner ? 0.6 : 0.3), new THREE.MeshBasicMaterial({color:0x0b0b10, transparent:true, opacity:0.9}));
+  bg.position.set(0,isOwner ? -0.012 : 0.13,-0.005); O.panel.add(bg);
+  const title = textPlane(isOwner ? 'OWNER MENU' : 'MOD MENU', 0.3, 0.04, isOwner ? '#ff5544' : '#6ab8ff', 44); title.position.set(0,0.245,0); O.panel.add(title);
+  const items = !isOwner ? [
+    [`Reports (${Rep.list.length})`,'reports',Rep.fresh > 0],['Players','players',false],['Kick Hammer','kick',O.kick],['Fly (hold A)','fly',O.fly],
+    ['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Main Lobby','home',false],['Close','close',false]] : [
     ['Fly (hold A)','fly',O.fly],['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Super Jump','jump',O.jump],
     ['Freeze Monsters','freeze',O.freeze],['Ban Hammer','hammer',O.hammer],['Ban: '+DUR[O.dur][1],'dur',false],['Owner Tag','tag',O.tag],
     ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Promote Hammer','promo',O.promo],[`Reports (${Rep.list.length})`,'reports',Rep.fresh > 0],['Close','close',false]];
@@ -2588,7 +2597,12 @@ function buildMenu(){
     O.buttons.push({node:b, act});
   });
 }
+const MOD_CAN = ['reports','players','kick','fly','plat','noclip','home','close'];
+function modOff(){ // mod tools away: when you stop being a mod, and during a hunt so rounds stay fair
+  if (isOwner) return; O.fly = O.plat = O.noclip = O.kick = false; P.noclip = false; P.fly.set(0,0,0); kickHammer.visible = false; if (O.open){ O.open = false; buildMenu(); }
+}
 function press(act){
+  if (!isOwner && (!Net.mod || !MOD_CAN.includes(act))) return; if (!isOwner && G.state === 'hunt' && ['fly','plat','noclip','kick'].includes(act)) return msg('No mod powers during a hunt.',2);
   const toggle = k => { O[k] = !O[k]; };
   switch (act){
     case 'fly': toggle('fly'); break;
@@ -2598,6 +2612,8 @@ function press(act){
     case 'freeze': toggle('freeze'); break;
     case 'hammer': toggle('hammer'); O.promo = false; hammer.visible = O.hammer; promoHammer.visible = false; break;
     case 'promo': toggle('promo'); O.hammer = false; promoHammer.visible = O.promo; hammer.visible = false; if (O.promo) msg('PROMOTE HAMMER\nHit a player to make them a mod.\nHit a mod to take it away.',4); break;
+    case 'kick': toggle('kick'); kickHammer.visible = O.kick; if (O.kick) msg('KICK HAMMER\nHit a player to kick them.\nOnly for people breaking the rules!',4); break;
+    case 'home': O.open = false; buildMenu(); showLoading('THE LOBBY',1000,() => goLobby('Welcome back.')); return;
     case 'dur': O.dur = (O.dur+1)%DUR.length; break;
     case 'tag': toggle('tag'); ownerTag.visible = O.tag; break;
     case 'skip': if (G.state === 'level') won(); O.open = false; break;
@@ -2632,11 +2648,11 @@ let isOwner = false;
 (async () => { try { const u = await window.claude?.use?.('user'); isOwner = (await u?.isOwner()) ?? false; } catch(e){ isOwner = false; } })();
 function ownerStep(dt){
   const L = handBy('left'), R = handBy('right');
-  if (hammer.parent !== R.grip) R.grip.add(hammer,promoHammer);
+  if (hammer.parent !== R.grip) R.grip.add(hammer,promoHammer,kickHammer);
   const x = btn(L,4), pull = h => (h.gp?.buttons[0]?.value ?? 0) > 0.6, tl = pull(L), tr = pull(R);
-  if (x && !O.xWas && !isOwner && G.state !== 'sandbox') playersMenu(!Net.panel);
-  // owner: X or the left trigger opens and closes the menu. The right trigger only opens it, because that hand pokes the buttons
-  if (isOwner && ((x && !O.xWas) || (tl && !O.tlWas) || (tr && !O.trWas && !O.open))){ O.open = !O.open; if (O.open && Net.panel) playersMenu(false); buildMenu(); pulse(tr && !tl ? R : L,0.3,40); sfx('click'); }
+  const boss = isOwner || !!Net.mod, xo = x && (isOwner || G.state !== 'sandbox'); if (x && !O.xWas && !boss && G.state !== 'sandbox') playersMenu(!Net.panel);
+  // owner and mods: X or the left trigger opens and closes the menu. The right trigger only opens it, because that hand pokes the buttons
+  if (boss && ((xo && !O.xWas) || (tl && !O.tlWas) || (tr && !O.trWas && !O.open))){ O.open = !O.open; if (O.open && Net.panel) playersMenu(false); buildMenu(); pulse(tr && !tl ? R : L,0.3,40); sfx('click'); }
   O.xWas = x; O.tlWas = tl; O.trWas = tr;
   O.cool -= dt;
   if (O.open && O.cool <= 0){
@@ -2661,6 +2677,11 @@ function ownerStep(dt){
     R.grip.updateMatrixWorld(true);
     const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm); O.hitCool -= dt;
     if (O.hitCool <= 0 && speed > 1.5 && promotePlayers(head)){ O.hitCool = 1.6; pulse(R,1,250); }
+  }
+  if (O.kick && Net.mod){
+    R.grip.updateMatrixWorld(true);
+    const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm); O.hitCool -= dt;
+    if (O.hitCool <= 0 && speed > 1.5) for (const o of others()) if (canKick(o) && Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42){ O.hitCool = 1.2; pulse(R,1,300); removePlayer(o,'kick'); break; }
   }
   if (O.hammer){
     R.grip.updateMatrixWorld(true);

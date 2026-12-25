@@ -3,7 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const PORT = process.env.PORT || 8080, KEY = process.env.OWNER_KEY || '', DATA = process.env.DATA_DIR || __dirname;
-const SERVERS = 6, ROOM = 10, PER_IP = 4, MAX_MSG = 3500, RATE = 45;
+const SERVERS = 6, ROOM = 10, PER_IP = 4, MAX_MSG = 7000, RATE = 45;
 const BANS = path.join(DATA, 'bans.json'), REPORTS = path.join(DATA, 'reports.log'), MODS = path.join(DATA, 'mods.json'), FLAGS = path.join(DATA, 'flags.json');
 let bans = {}; try { bans = JSON.parse(fs.readFileSync(BANS, 'utf8')); } catch (e) {}
 const saveBans = () => fs.writeFile(BANS, JSON.stringify(bans), () => {});
@@ -57,6 +57,9 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   }
   const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular
   if (int(d.i, 0, 9999)) o.i = d.i;
+  if (Array.isArray(d.r)) o.r = d.r.slice(0, 40).filter(a => nums(a, 6) && int(a[0], 0, 200000) && int(a[1], 0, 12)); // loose ore in the mines
+  if (Array.isArray(d.rq) && int(d.rq[0], 0, 1e8) && idOk(d.rq[1]) && int(d.rq[2], 0, 200000)) o.rq = [d.rq[0], d.rq[1], d.rq[2]]; // asking someone for an ore
+  if (Array.isArray(d.rg)) o.rg = d.rg.slice(0, 8).filter(a => Array.isArray(a) && int(a[0], 0, 1e8) && idOk(a[1])).map(a => [a[0], a[1]]);
   if (Array.isArray(d.m)) o.m = d.m.slice(0, 8).filter(a => nums(a, 7));
   return o;
 }

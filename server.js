@@ -57,6 +57,7 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   }
   const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular
   if (int(d.i, 0, 9999)) o.i = d.i;
+  if (Array.isArray(d.kx) && d.kx.length === 6 && int(d.kx[0], 0, 1e7) && nums(d.kx.slice(0, 5), 5) && typeof d.kx[5] === 'string' && /^[\w-]{1,30}$/.test(d.kx[5])) o.kx = d.kx; // a monster is killing this player
   if (Array.isArray(d.r)) o.r = d.r.slice(0, 40).filter(a => nums(a, 6) && int(a[0], 0, 200000) && int(a[1], 0, 12)); // loose ore in the mines
   if (Array.isArray(d.rq) && int(d.rq[0], 0, 1e8) && idOk(d.rq[1]) && int(d.rq[2], 0, 200000)) o.rq = [d.rq[0], d.rq[1], d.rq[2]]; // asking someone for an ore
   if (Array.isArray(d.rg)) o.rg = d.rg.slice(0, 8).filter(a => Array.isArray(a) && int(a[0], 0, 1e8) && idOk(a[1])).map(a => [a[0], a[1]]);

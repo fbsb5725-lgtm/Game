@@ -1177,7 +1177,7 @@ function drawMirrors(){
   use.material.uniforms.on.value = 1;
   const xr = renderer.xr.enabled, target = renderer.getRenderTarget(), face = [hud,fade,loading].map(o => [o,o.visible]);
   if (renderer.xr.isPresenting) renderer.xr.updateCamera(camera); else { camera.updateMatrixWorld(); }
-  face.forEach(([o]) => o.visible = false); use.visible = false; body.visible = true;
+  face.forEach(([o]) => o.visible = false); use.visible = false; body.visible = true; const tagUp = ownerTag.visible, mt = isOwner ? (O.tag ? tagRef[0] : null) : Net.mod ? tagRef[1] : null; ownerTag.visible = false; if (mt){ mt.position.copy(head).y += 0.42; mt.visible = true; }
   const z = use.position.z, cams = eyeCams();
   renderer.xr.enabled = false;
   use.updateMatrixWorld();
@@ -1195,7 +1195,7 @@ function drawMirrors(){
     renderer.setRenderTarget(eyeRT[i]); renderer.render(scene, mCam);
   });
   renderer.xr.enabled = xr; renderer.setRenderTarget(target);
-  face.forEach(([o,v]) => o.visible = v); use.visible = true; body.visible = false;
+  face.forEach(([o,v]) => o.visible = v); use.visible = true; body.visible = false; ownerTag.visible = tagUp; if (mt) mt.visible = false;
 }
 
 // ---- the store, and the room behind the glass
@@ -1217,16 +1217,16 @@ function displays(W, z0, free){
 }
 function refreshStore(){
   for (const p of C.plates){
-    const on = wearing(p.it), own = C.owned.includes(p.it.id);
-    p.plate.material = on ? plateMat.worn : p.free ? plateMat.free : own ? plateMat.owned : plateMat.buy;
-    const t = `${p.it.name}\n${on ? 'WEARING' : p.free ? 'FREE' : own ? 'OWNED' : p.it.price + ' shards'}`;
-    if (p.t !== t){ p.t = t; p.label.userData.redraw(t, !on && !own && !p.free && C.shards < p.it.price ? '#9aa3a6' : '#ffffff'); }
+    const free = p.free && isOwner, on = wearing(p.it), own = C.owned.includes(p.it.id);
+    p.plate.material = on ? plateMat.worn : free ? plateMat.free : own ? plateMat.owned : plateMat.buy;
+    const t = `${p.it.name}\n${on ? 'WEARING' : free ? 'FREE' : own ? 'OWNED' : p.it.price + ' shards'}`;
+    if (p.t !== t){ p.t = t; p.label.userData.redraw(t, !on && !own && !free && C.shards < p.it.price ? '#9aa3a6' : '#ffffff'); }
   }
   C.sign?.userData.redraw(`YOUR SHARDS: ${C.shards}`);
 }
 function tapItem(p){
   const it = p.it, bits = it.parts || [it.id];
-  if (!p.free && !C.owned.includes(it.id)){
+  if (!(p.free && isOwner) && !C.owned.includes(it.id)){ // free only for the owner
     if (C.shards < it.price){ sfx('deny'); msg(`You need ${it.price-C.shards} more shards.\nBeat levels to earn them.`, 2.5); return false; }
     C.shards -= it.price; C.owned.push(...[it.id, ...bits].filter((b,i,a) => a.indexOf(b) === i && !C.owned.includes(b)));
     sfx('buy'); msg(`You got ${it.name}!\nLook in the mirror.`, 2.5);
@@ -1261,12 +1261,22 @@ function buildStore(){
   lamp(0,3,21.6, 0xc890ff, 44, 7.6, false);
   displays(w, a+0.2, true);
   makeMirror(0,MIRROR_H/2+0.01,b-0.04); lamp(0,1.7,b-0.5, 0xffeaff, 7, 5, false);
-  refreshStore(); G.inMirror = false;
+  powerWall(); refreshStore(); G.inMirror = false;
 }
+function powerWall(){ // equip owner and mod tools by touching them; you see it all in the mirror
+  G.powers = []; const wall = (cx, title, col, list, tools) => { addBox(cx,1.42,15.43, 2.62,2.5,0.05, B.dark, false); sign(title,cx,2.9,15.47,0,2.5,0.36,col,'#0c0a14',90);
+    tools.forEach(([m],i) => { const g = m.clone(true); g.visible = true; g.scale.setScalar(1.15); g.position.set(cx+(i-(tools.length-1)/2)*1.05,1.72,15.6); g.rotation.set(Math.PI/2,0,0); level.add(g); G.anim.push(() => { g.rotation.z = Math.sin(VX.time.value*0.9+i)*0.35; }); });
+    list.forEach(([t,act],i) => { const q = plate(t,cx+(i%3-1)*0.84,i < 3 ? 1.3 : 0.82,15.5,0,0.78,() => { press(act); powerSync(true); }, lam({color:0x2b3236})); G.powers.push({t,act,q,own:cx > 0}); }); };
+  wall(2.96,'OWNER POWERS','#ffd45a',[['Owner Tag','tag'],['Ban Hammer','hammer'],['Promote Hammer','promo'],['Super Jump','jump'],['Freeze Monsters','freeze'],['Take It All Off','alloff']],[[hammer],[promoHammer]]);
+  wall(-2.96,'MOD POWERS','#6ab8ff',[['Kick Hammer','kick'],['Fly','fly'],['Platforms','plat'],['Noclip','noclip'],['Reports','reports'],['Take It All Off','alloff']],[[kickHammer]]); powerSync(true);
+}
+function powerSync(){ for (const p of G.powers || []){ const on = !!O[p.act], can = p.own ? isOwner : isOwner || !!Net.mod, tog = p.act !== 'reports' && p.act !== 'alloff', k = `${p.t}\n${!can ? (p.own ? 'OWNER ONLY' : 'MODS ONLY') : !tog ? 'TOUCH' : on ? 'EQUIPPED' : 'EQUIP'}`; if (k === p.k) continue; p.k = k; p.q.l.userData.redraw(k,!can ? '#8a8f96' : on ? '#ffe9a0' : '#ffffff'); p.q.b.material.color.set(!can ? 0x1c1e22 : on ? 0x1c8a3e : p.own ? 0x6a4a10 : 0x1c4a8a); } }
 function storeStep(dt){
-  if (isOwner && G.glass){ boxes = boxes.filter(q => q !== G.glass); G.glass = null; }   // the glass lets the owner through
+  // the glass lets the owner and the mods through, and nobody else
+  const boss = isOwner || !!Net.mod; if (boss && G.glass){ G.glassBox = G.glass; boxes = boxes.filter(q => q !== G.glass); G.glass = null; refreshStore(); } else if (!boss && !G.glass && G.glassBox){ if (headPos().z > 14.6) respawn(V3(0,0.25,12),0); G.glass = G.glassBox; boxes.push(G.glass); }
+  powerSync();
   const inside = headPos().z > 15.2;
-  if (inside !== G.inMirror){ G.inMirror = inside; msg(inside ? 'You are inside the mirror.\nEverything here is free for you.' : 'Back in the store.', 2.5); }
+  if (inside !== G.inMirror){ G.inMirror = inside; refreshStore(); msg(!inside ? 'Back in the store.' : isOwner ? 'You are inside the mirror.\nEverything here is free for you.\nTurn around for your powers.' : 'You are inside the mirror.\nTurn around for your mod powers.', 3.5); }
   for (const h of hands){
     const real = handTarget(h), near = p => Math.min(h.last.distanceTo(p.pos), real.distanceTo(p.pos));
     const p = C.plates.reduce((m,q) => !m || near(q) < near(m) ? q : m, null), d = p ? near(p) : 9;
@@ -2340,7 +2350,7 @@ function myPacket(){
 }
 function hear(id, d, extra={}){ // a player's latest state arrived
   if (!d || typeof d !== 'object' || !goodNums(d.h,21)) return; let o = Net.players.get(id); if (!o){ if (Net.players.size > 15) return; o = {id, av:null, c:'', last:-1, at:0}; Net.players.set(id,o); Net.dirty = true; if (Net.greet) msg(`${nameOf(d.n)} joined`,2); sfx('key'); }
-  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.mod = !!extra.mod && !o.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.w = cleanW(d.w); o.q = cleanQ(d.q); o.ins = okInt(d.i,0,9999) ? d.i : 0; o.t = d.t === 'H' || d.t === 'G' || (d.t === 'K' && o.mod) ? d.t : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
+  o.at = performance.now(); o.n = okName(d.n) ? d.n : [0,1,10]; o.uid = extra.uid ?? null; o.owner = !!extra.owner; o.mod = !!extra.mod && !o.owner; o.tag = !!d.tag; o.place = typeof d.pl === 'string' ? d.pl.slice(0,12) : ''; o.lv = clamp(Math.floor(+d.lv) || 1,1,9999); o.k = Number.isInteger(d.k) ? d.k : -1; o.busy = !!d.b; o.nz = clamp(+d.z || 0,0,9)/9; o.h = d.h; o.w = cleanW(d.w); o.q = cleanQ(d.q); o.ins = okInt(d.i,0,9999) ? d.i : 0; o.t = d.t === 'H' || d.t === 'G' || (d.t === 'K' && (o.mod || o.owner)) ? d.t : Number.isInteger(d.t) && PICKS[d.t] ? d.t : null; const cs = Array.isArray(d.c) ? d.c.slice(0,7).filter(x => typeof x === 'string') : [];
   if (!o.av){ o.av = makeAvatar(); scene.add(o.av.g); o.av.hp = V3(o.h[0],o.h[1],o.h[2]).divideScalar(PK); o.av.hq = new THREE.Quaternion(); o.av.hands.forEach((h,i) => h.position.set(...o.h.slice(7+i*7,10+i*7)).divideScalar(PK)); }
   const sig = JSON.stringify([cs,o.k,o.n,o.lv]); if (sig !== o.c){ o.c = sig; dressAvatar(o.av,{c:cs,k:o.k,n:o.n,lv:o.lv}); } const tk = String(o.t); if (tk !== o.tk){ o.tk = tk; const T2 = o.av.tool; T2.clear(); if (o.t === 'H') T2.add(hammer.clone()), T2.children[0].visible = true; else if (o.t === 'K') T2.add(kickHammer.clone()), T2.children[0].visible = true; else if (o.t === 'G') T2.add(promoHammer.clone()), T2.children[0].visible = true; else if (o.t !== null) T2.add(pickModel(o.t)); }
   o.mon = Array.isArray(d.m) ? d.m.slice(0,8).filter(a => goodNums(a,7)) : null; if (Array.isArray(d.v) && !Net.muted.has(o.uid || id)) for (const q of d.v.slice(0,5)) if (Array.isArray(q) && Number.isInteger(q[0]) && typeof q[1] === 'string' && q[1].length < 320 && (q[0] > o.last || q[0] < o.last-500)){ o.last = q[0]; if (o.place === placeOf()) playVoice(o,q[1]); }
@@ -2362,7 +2372,7 @@ function playVoice(o, t){ if (!ac) return; const a = unsqueeze(t); if (!a) retur
 
 // ---- connections
 async function roomLink(){ // claude.ai: people signed in and invited to this page
-  const room = await window.claude.use('room'); if (!room) return null; const [user,db] = await Promise.all([window.claude.use('user').catch(() => null), window.claude.use('db').catch(() => null)]), uid = user ? await user.id() : null; let R1 = null, off = [], ownerId = null, bans2 = {}, mods = {}; const isOut = id => { const u = id && bans2[id]; return u !== undefined && u !== null && (u === -1 || u > Date.now()); };
+  const room = await window.claude.use('room'); if (!room) return null; const [user,db] = await Promise.all([window.claude.use('user').catch(() => null), window.claude.use('db').catch(() => null)]), uid = user ? await user.id() : null; if (user?.isOwner) try { isOwner = !!(await user.isOwner()) || isOwner; } catch(e){} let R1 = null, off = [], ownerId = null, bans2 = {}, mods = {}; const isOut = id => { const u = id && bans2[id]; return u !== undefined && u !== null && (u === -1 || u > Date.now()); };
   if (db){ db.doc('info/owner').onSnapshot(s => { ownerId = s.exists ? s.data().id : null; if (isOwner && uid && ownerId !== uid && !s.metadata?.fromCache) db.doc('info/owner').set({id:uid}).catch(() => {}); }, () => {}); db.collection('bans').onSnapshot(s => { bans2 = {}; s.docs.forEach(d => bans2[d.id] = d.data().until); const u = uid && bans2[uid]; if (u !== undefined && !isOwner && (u === -1 || u > Date.now())) youAreOut('ban',u); else if (Net.banned && Net.banned.k === 'ban') Net.banned = null, showStatus(); }, () => {}); db.collection('mods').onSnapshot(s => { mods = {}; s.docs.forEach(d => { if (d.data().on) mods[d.id] = 1; }); iAmMod(uid && mods[uid]); }, () => {}); }
   const tr = {kind:'room', id:'', send(p){ R1?.presence({s:p}).catch(() => {}); }, leave(){ for (const f of off) f(); off = []; const old = R1; R1 = null; old?.leave().catch(() => {}); room.presence({srv:null}).catch(() => {}); }, async join(n){ for (const f of off) f(); off = []; const old = R1; R1 = null; if (old) await old.leave().catch(() => {}); R1 = await room.join('still-'+n); if (Net.banned?.k === 'ban'){ tr.leave(); return; }
       off.push(R1.onPeers(ch => { for (const p of ch.peers) if (p.sameTab) tr.id = p.peer; for (const p of [...ch.joined,...ch.updated]) if (!p.sameTab && p.kind === 'viewer' && !isOut(p.by)){ const k = p.presence.k; if (k && k.to === tr.id && p.by && mods[p.by] && !Net.mod && !isOwner && !Net.banned) return youAreOut('kick',0); hear(p.peer,p.presence.s,{uid:p.by, owner:!!p.by && p.by === ownerId, mod:!!p.by && !!mods[p.by]}); } for (const p of ch.left) gone(p.peer); }, e => lost(e?.code)), R1.on('mod', m => { const d = m.data; if (d && d.to === tr.id) youAreOut(d.act === 'ban' ? 'ban' : 'kick', d.until); }, () => {}));
@@ -2577,6 +2587,7 @@ const kickHammer = new THREE.Group(); // the one mods get
   kickHammer.visible = false;
 }
 const ownerTag = textPlane('OWNER', 0.6, 0.18, '#ffcc33', 110); scene.add(ownerTag); ownerTag.visible = false;
+const tagRef = [['OWNER','#ffcc33',0.6],['MOD','#6ab8ff',0.42]].map(([t,c,w]) => { const m = textPlane(t,w,0.18,c,110); m.material.side = THREE.DoubleSide; m.scale.x = -1; m.visible = false; scene.add(m); return m; }); // written backwards, so a mirror shows them the right way round
 function buildMenu(){
   if (O.panel){ O.panel.parent?.remove(O.panel); O.panel = null; }
   O.buttons = []; if (!O.open){ O.wasOpen = false; return; }
@@ -2589,7 +2600,7 @@ function buildMenu(){
     ['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Main Lobby','home',false],['Close','close',false]] : [
     ['Fly (hold A)','fly',O.fly],['Platforms (grip)','plat',O.plat],['Noclip','noclip',O.noclip],['Super Jump','jump',O.jump],
     ['Freeze Monsters','freeze',O.freeze],['Ban Hammer','hammer',O.hammer],['Ban: '+DUR[O.dur][1],'dur',false],['Owner Tag','tag',O.tag],
-    ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Promote Hammer','promo',O.promo],[`Reports (${Rep.list.length})`,'reports',Rep.fresh > 0],['Close','close',false]];
+    ['Skip Level','skip',false],['Unlock All','unlock',false],['Unban All','unban',false],['+1000 Shards','shards',false],['+1000 Dots','dots',false],['Dupe Best Ore','dupe',false],['Level Up','lvl',false],['Players','players',false],['Promote Hammer','promo',O.promo],[`Reports (${Rep.list.length})`,'reports',Rep.fresh > 0],['Kick Hammer','kick',O.kick],['Close','close',false]];
   items.forEach(([label,act,on],i) => {
     const b = new THREE.Group(); b.position.set(-0.075+(i%2)*0.15, 0.2-Math.floor(i/2)*0.05, 0); O.panel.add(b);
     b.add(new THREE.Mesh(new THREE.BoxGeometry(0.14,0.04,0.01), new THREE.MeshBasicMaterial({color:on?0x1f8a3a:0x33333d})));
@@ -2597,7 +2608,7 @@ function buildMenu(){
     O.buttons.push({node:b, act});
   });
 }
-const MOD_CAN = ['reports','players','kick','fly','plat','noclip','home','close'];
+const MOD_CAN = ['reports','players','kick','fly','plat','noclip','home','close','alloff'];
 function modOff(){ // mod tools away: when you stop being a mod, and during a hunt so rounds stay fair
   if (isOwner) return; O.fly = O.plat = O.noclip = O.kick = false; P.noclip = false; P.fly.set(0,0,0); kickHammer.visible = false; if (O.open){ O.open = false; buildMenu(); }
 }
@@ -2610,12 +2621,13 @@ function press(act){
     case 'noclip': toggle('noclip'); P.noclip = O.noclip; break;
     case 'jump': toggle('jump'); P.jump = O.jump ? 2 : 1; break;
     case 'freeze': toggle('freeze'); break;
-    case 'hammer': toggle('hammer'); O.promo = false; hammer.visible = O.hammer; promoHammer.visible = false; break;
-    case 'promo': toggle('promo'); O.hammer = false; promoHammer.visible = O.promo; hammer.visible = false; if (O.promo) msg('PROMOTE HAMMER\nHit a player to make them a mod.\nHit a mod to take it away.',4); break;
-    case 'kick': toggle('kick'); kickHammer.visible = O.kick; if (O.kick) msg('KICK HAMMER\nHit a player to kick them.\nOnly for people breaking the rules!',4); break;
+    case 'hammer': toggle('hammer'); O.promo = O.kick = false; hammer.visible = O.hammer; promoHammer.visible = kickHammer.visible = false; break;
+    case 'alloff': for (const k of ['fly','plat','noclip','jump','freeze','hammer','promo','kick','tag']) O[k] = false; P.noclip = false; P.fly.set(0,0,0); if (G.state !== 'hunt') P.jump = 1; hammer.visible = promoHammer.visible = kickHammer.visible = ownerTag.visible = false; if (isOwner) store.set('still_tag',0); break;
+    case 'promo': toggle('promo'); O.hammer = O.kick = false; promoHammer.visible = O.promo; hammer.visible = kickHammer.visible = false; if (O.promo) msg('PROMOTE HAMMER\nHit a player to make them a mod.\nHit a mod to take it away.',4); break;
+    case 'kick': toggle('kick'); O.hammer = O.promo = false; kickHammer.visible = O.kick; hammer.visible = promoHammer.visible = false; if (O.kick) msg('KICK HAMMER\nHit a player to kick them.\nOnly for people breaking the rules!',4); break;
     case 'home': O.open = false; buildMenu(); showLoading('THE LOBBY',1000,() => goLobby('Welcome back.')); return;
     case 'dur': O.dur = (O.dur+1)%DUR.length; break;
-    case 'tag': toggle('tag'); ownerTag.visible = O.tag; break;
+    case 'tag': toggle('tag'); ownerTag.visible = O.tag; store.set('still_tag',O.tag ? 1 : 0); break;
     case 'skip': if (G.state === 'level') won(); O.open = false; break;
     case 'unlock': G.unlocked = LAST; store.set('still_unlocked',LAST); msg('All 30 levels unlocked.\nGo back to the lobby.',3); break;
     case 'unban': bans = {}; store.set('still_bans',bans); Net.tr?.unban(); msg('Everyone unbanned.',2); break;
@@ -2654,6 +2666,7 @@ function ownerStep(dt){
   // owner and mods: X or the left trigger opens and closes the menu. The right trigger only opens it, because that hand pokes the buttons
   if (boss && ((xo && !O.xWas) || (tl && !O.tlWas) || (tr && !O.trWas && !O.open))){ O.open = !O.open; if (O.open && Net.panel) playersMenu(false); buildMenu(); pulse(tr && !tl ? R : L,0.3,40); sfx('click'); }
   O.xWas = x; O.tlWas = tl; O.trWas = tr;
+  if (isOwner && !O.tagSet){ O.tagSet = true; if (store.get('still_tag',0)){ O.tag = true; ownerTag.visible = true; } } // your tag stays on between visits
   O.cool -= dt;
   if (O.open && O.cool <= 0){
     R.grip.updateMatrixWorld(true);
@@ -2678,10 +2691,10 @@ function ownerStep(dt){
     const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm); O.hitCool -= dt;
     if (O.hitCool <= 0 && speed > 1.5 && promotePlayers(head)){ O.hitCool = 1.6; pulse(R,1,250); }
   }
-  if (O.kick && Net.mod){
+  if (O.kick && (isOwner || Net.mod)){
     R.grip.updateMatrixWorld(true);
     const head = V3(0,0,-0.55).applyMatrix4(R.grip.matrixWorld), arm = rig.worldToLocal(head.clone()), speed = arm.distanceTo(O.headLast)/Math.max(dt,1e-4); O.headLast.copy(arm); O.hitCool -= dt;
-    if (O.hitCool <= 0 && speed > 1.5) for (const o of others()) if (canKick(o) && Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42){ O.hitCool = 1.2; pulse(R,1,300); removePlayer(o,'kick'); break; }
+    if (O.hitCool <= 0 && speed > 1.5) for (const o of others()) if (Math.min(o.av.hp.distanceTo(head),o.av.torso.position.distanceTo(head)) < 0.42){ O.hitCool = 1.2; pulse(R,1,300); if (canKick(o)) removePlayer(o,'kick'); else { sfx('deny'); popText(o.owner ? "CAN'T KICK THE OWNER" : "CAN'T KICK A MOD",o.av.hp.clone(),0xffcc33); } break; }
   }
   if (O.hammer){
     R.grip.updateMatrixWorld(true);

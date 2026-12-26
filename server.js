@@ -63,6 +63,7 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   }
   const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular
   if (okNick(d.nn)) o.nn = d.nn;
+  if (d.bo && typeof d.bo === 'object' && Object.keys(d.bo).length < 16 && Object.values(d.bo).every(v => v === null || Number.isFinite(v) && Math.abs(v) < 1e7 || Array.isArray(v) && v.length === 4 && v.every(x => Number.isFinite(x)))) o.bo = d.bo; // the boss fight
   if (int(d.sm, 0, 2)) o.sm = d.sm; // a monster in the Sandbox
   if (Array.isArray(d.ch) && int(d.ch[0], 0, 1e9) && typeof d.ch[1] === 'string' && /^[ -~]{1,70}$/.test(d.ch[1]) && !badWords(d.ch[1]) && !privateInfo(d.ch[1])) o.ch = [d.ch[0], d.ch[1]]; // typed chat
   if (int(d.i, 0, 9999)) o.i = d.i;

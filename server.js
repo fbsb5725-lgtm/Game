@@ -58,13 +58,14 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   if (Array.isArray(d.v)) o.v = d.v.slice(0, 4).filter(q => Array.isArray(q) && int(q[0], 0, 1e6) && typeof q[1] === 'string' && /^[A-Za-z0-9+/=]{1,300}$/.test(q[1])).map(q => [q[0], q[1]]);
   const w = d.w, idOk = s => typeof s === 'string' && /^[0-9a-f]{12}$/.test(s);
   if (w && typeof w === 'object') { // Be the Monster: vote, countdown and round
-    o.w = { v: int(w.v, 0, 3) ? w.v : -1, k: int(w.k, 0, 2) ? w.k : 0, m: w.m ? 1 : 0, l: int(w.l, 0, 999) ? w.l : -1, t: int(w.t, 0, 1400) ? w.t : -1, e: int(w.e, 0, 3) ? w.e : 0, g: idOk(w.g) ? w.g : '', a: int(w.a, 0, 7) ? w.a : 0, c: Array.isArray(w.c) ? w.c.filter(idOk).slice(0, 16) : [], x: Array.isArray(w.x) ? w.x.filter(q => Array.isArray(q) && idOk(q[0]) && int(q[1], 1, 3)).slice(0, 16).map(q => [q[0], q[1]]) : undefined, y: int(w.y, 0, 29) ? w.y : undefined };
-    const r = w.r; if (r && typeof r === 'object' && int(r.i, 1, 1e6) && int(r.m, 0, 3) && idOk(r.o) && Array.isArray(r.p) && r.p.length > 1 && r.p.length <= 16 && r.p.every(idOk)) o.w.r = { i: r.i, m: r.m, o: r.o, p: r.p };
+    o.w = { v: int(w.v, 0, 7) ? w.v : -1, k: int(w.k, 0, 7) ? w.k : 0, i: w.i ? 1 : undefined, f: Array.isArray(w.f) && w.f.length === 5 && nums(w.f, 5) && int(w.f[0], 0, 999) && int(w.f[1], 1, 2) ? w.f : undefined, m: w.m ? 1 : 0, l: int(w.l, 0, 999) ? w.l : -1, t: int(w.t, 0, 2000) ? w.t : -1, e: int(w.e, 0, 3) ? w.e : 0, g: idOk(w.g) ? w.g : '', a: int(w.a, 0, 7) ? w.a : 0, c: Array.isArray(w.c) ? w.c.filter(idOk).slice(0, 16) : [], s: Array.isArray(w.s) ? w.s.filter(idOk).slice(0, 16) : undefined, x: Array.isArray(w.x) ? w.x.filter(q => Array.isArray(q) && idOk(q[0]) && int(q[1], 1, 3)).slice(0, 16).map(q => [q[0], q[1]]) : undefined, y: int(w.y, 0, 29) ? w.y : undefined };
+    const r = w.r; if (r && typeof r === 'object' && int(r.i, 1, 1e6) && int(r.m, 0, 7) && idOk(r.o) && Array.isArray(r.p) && r.p.length > 1 && r.p.length <= 16 && r.p.every(idOk)) o.w.r = { i: r.i, m: r.m, o: r.o, p: r.p };
   }
   const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular
   if (okNick(d.nn)) o.nn = d.nn;
   if (d.bo && typeof d.bo === 'object' && Object.keys(d.bo).length < 22 && Object.values(d.bo).every(v => v === null || Number.isFinite(v) && Math.abs(v) < 1e7 || Array.isArray(v) && v.length === 4 && v.every(x => Number.isFinite(x)))) o.bo = d.bo; // the boss fight
-  if (int(d.sm, 0, 2)) o.sm = d.sm; // a monster in the Sandbox
+  if (Array.isArray(d.gn) && d.gn.length === 3 && int(d.gn[0], -1, 3) && int(d.gn[1], -1, 3) && int(d.gn[2], 0, 999)) o.gn = d.gn; // the guns in your hands
+  if (int(d.sm, 0, 7)) o.sm = d.sm; // a monster in the Sandbox
   if (Array.isArray(d.ch) && int(d.ch[0], 0, 1e9) && typeof d.ch[1] === 'string' && /^[ -~]{1,70}$/.test(d.ch[1]) && !badWords(d.ch[1]) && !privateInfo(d.ch[1])) o.ch = [d.ch[0], d.ch[1]]; // typed chat
   if (int(d.i, 0, 9999)) o.i = d.i;
   if (Array.isArray(d.kx) && d.kx.length === 6 && int(d.kx[0], 0, 1e7) && nums(d.kx.slice(0, 5), 5) && typeof d.kx[5] === 'string' && /^[\w-]{1,30}$/.test(d.kx[5])) o.kx = d.kx; // a monster is killing this player

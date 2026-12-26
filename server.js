@@ -58,7 +58,7 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   if (Array.isArray(d.v)) o.v = d.v.slice(0, 4).filter(q => Array.isArray(q) && int(q[0], 0, 1e6) && typeof q[1] === 'string' && /^[A-Za-z0-9+/=]{1,300}$/.test(q[1])).map(q => [q[0], q[1]]);
   const w = d.w, idOk = s => typeof s === 'string' && /^[0-9a-f]{12}$/.test(s);
   if (w && typeof w === 'object') { // Be the Monster: vote, countdown and round
-    o.w = { v: int(w.v, 0, 3) ? w.v : -1, k: int(w.k, 0, 2) ? w.k : 0, m: w.m ? 1 : 0, l: int(w.l, 0, 999) ? w.l : -1, t: int(w.t, 0, 1400) ? w.t : -1, e: int(w.e, 0, 3) ? w.e : 0, g: idOk(w.g) ? w.g : '', a: int(w.a, 0, 7) ? w.a : 0, c: Array.isArray(w.c) ? w.c.filter(idOk).slice(0, 16) : [] };
+    o.w = { v: int(w.v, 0, 3) ? w.v : -1, k: int(w.k, 0, 2) ? w.k : 0, m: w.m ? 1 : 0, l: int(w.l, 0, 999) ? w.l : -1, t: int(w.t, 0, 1400) ? w.t : -1, e: int(w.e, 0, 3) ? w.e : 0, g: idOk(w.g) ? w.g : '', a: int(w.a, 0, 7) ? w.a : 0, c: Array.isArray(w.c) ? w.c.filter(idOk).slice(0, 16) : [], x: Array.isArray(w.x) ? w.x.filter(q => Array.isArray(q) && idOk(q[0]) && int(q[1], 1, 3)).slice(0, 16).map(q => [q[0], q[1]]) : undefined };
     const r = w.r; if (r && typeof r === 'object' && int(r.i, 1, 1e6) && int(r.m, 0, 3) && idOk(r.o) && Array.isArray(r.p) && r.p.length > 1 && r.p.length <= 16 && r.p.every(idOk)) o.w.r = { i: r.i, m: r.m, o: r.o, p: r.p };
   }
   const q = d.q; if (q && typeof q === 'object' && nums(q.h, 21) && int(q.s, 0, 5)) o.q = { h: q.h, s: q.s, o: idOk(q.o) ? q.o : '' }; // the lobby regular

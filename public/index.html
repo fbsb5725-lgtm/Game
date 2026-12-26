@@ -980,7 +980,7 @@ function clearLevel(){ bossEnd(); G.boss = null; if (Sand.me) sandTurn(-1,true);
   for (const s of [...G.statues, ...G.decoys, G.lobbyStatue]) if (s?.stopAudio) s.stopAudio();
   if (portalHum){ portalHum.stop(); portalHum = null; }
   scene.remove(level);
-  level.traverse(o => { if (o.geometry) o.geometry.dispose(); });
+  level.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.userData.redraw && o.material?.map) o.material.map.dispose(); });
   level = new THREE.Group(); scene.add(level);
   boxes = []; flickers = []; G.statues = []; G.decoys = []; G.lobbyStatue = null; G.pit = null; G.exit = null;
   G.look = ''; G.pit = null; G.buttons = []; G.eyes = null; G.lamps = null; G.pool = null; G.nav = null; G.keys = null; G.keyName = null; G.fires = null; Xs.on = undefined; Xs.sp.clear(); G.water = null; G.sinkers = null; G.taps = null; G.ores = null; G.noise = 0; G.anim = []; G.gear = null; G.dotSign = null; G.xpSign = null; G.srv = null; G.ring = null; G.disc = null; G.halos = null; G.air = 'dust'; G.lava = null; G.ears = []; cave = null; G.glass = null; mirrors = []; C.plates = []; C.sign = null; G.spawnPoints = []; G.blackouts = false; P.blackout = false; P.enabled = true;

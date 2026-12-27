@@ -72,6 +72,7 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   if (Array.isArray(d.r)) o.r = d.r.slice(0, 40).filter(a => nums(a, 6) && int(a[0], 0, 200000) && int(a[1], 0, 12)); // loose ore in the mines
   if (Array.isArray(d.rq) && int(d.rq[0], 0, 1e8) && idOk(d.rq[1]) && int(d.rq[2], 0, 200000)) o.rq = [d.rq[0], d.rq[1], d.rq[2]]; // asking someone for an ore
   if (Array.isArray(d.rg)) o.rg = d.rg.slice(0, 8).filter(a => Array.isArray(a) && int(a[0], 0, 1e8) && idOk(a[1])).map(a => [a[0], a[1]]);
+  if (Array.isArray(d.px)) o.px = d.px.slice(0, 12).filter(a => nums(a, 10) && int(a[0], 0, 200) && int(a[1], 0, 1e6) && int(a[9], 0, 2)); // loose things people push and throw
   if (Array.isArray(d.m)) o.m = d.m.slice(0, 8).filter(a => nums(a, 7));
   return o;
 }

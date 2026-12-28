@@ -22,6 +22,14 @@ Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/license
 | SCP-529 | see the page | https://scp-wiki.wikidot.com/scp-529 |
 | SCP-1048 | trennerdios | https://scp-wiki.wikidot.com/scp-1048 |
 | SCP-2295 | K Mota | https://scp-wiki.wikidot.com/scp-2295 |
+| SCP-650 | Dr Talson | https://scp-wiki.wikidot.com/scp-650 |
+| SCP-079 | see the page | https://scp-wiki.wikidot.com/scp-079 |
+| SCP-087 | Zaeyde | https://scp-wiki.wikidot.com/scp-087 |
+| SCP-018 | Epic Phail Spy | https://scp-wiki.wikidot.com/scp-018 |
+| SCP-005 | see the page | https://scp-wiki.wikidot.com/scp-005 |
+| SCP-207 | Aeish | https://scp-wiki.wikidot.com/scp-207 |
+| SCP-268 | Pair Of Ducks | https://scp-wiki.wikidot.com/scp-268 |
+| SCP-294 | Arcibi | https://scp-wiki.wikidot.com/scp-294 |
 
 Changes: the behaviour was adapted for a VR game, and all models, sounds, voices and texts were made new for it.
 The SCP models, textures, sounds, voices and texts in this mode are shared under CC BY-SA 3.0.

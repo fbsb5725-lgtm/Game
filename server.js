@@ -73,7 +73,7 @@ function clean(d) { // only known fields, only in the right shape, get passed on
   if (Array.isArray(d.rq) && int(d.rq[0], 0, 1e8) && idOk(d.rq[1]) && int(d.rq[2], 0, 200000)) o.rq = [d.rq[0], d.rq[1], d.rq[2]]; // asking someone for an ore
   if (Array.isArray(d.rg)) o.rg = d.rg.slice(0, 8).filter(a => Array.isArray(a) && int(a[0], 0, 1e8) && idOk(a[1])).map(a => [a[0], a[1]]);
   if (Array.isArray(d.px)) o.px = d.px.slice(0, 12).filter(a => nums(a, 10) && int(a[0], 0, 200) && int(a[1], 0, 1e6) && int(a[9], 0, 2)); // loose things people push and throw
-  if (Array.isArray(d.sc) && d.sc.length === 5 && int(d.sc[0], 0, 63) && int(d.sc[1], 0, 999) && int(d.sc[2], 0, 20) && int(d.sc[3], 0, 999) && int(d.sc[4], 0, 99)) o.sc = d.sc; // SCP mode: blinking, pocket dimension, flood lights
+  if (Array.isArray(d.sc) && d.sc.length === 5 && int(d.sc[0], 0, 127) && int(d.sc[1], 0, 999) && int(d.sc[2], 0, 20) && int(d.sc[3], 0, 999) && int(d.sc[4], 0, 99)) o.sc = d.sc; // SCP mode: blinking, pocket dimension, flood lights
   if (Array.isArray(d.m)) o.m = d.m.slice(0, 20).filter(a => nums(a, 7));
   return o;
 }

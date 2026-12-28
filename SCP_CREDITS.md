@@ -13,6 +13,15 @@ Creative Commons Attribution-ShareAlike 3.0 (https://creativecommons.org/license
 | SCP-999 | ProfSnider | https://scp-wiki.wikidot.com/scp-999 |
 | SCP-500 | snorlison | https://scp-wiki.wikidot.com/scp-500 |
 | SCP-131 | see the page | https://scp-wiki.wikidot.com/scp-131 |
+| SCP-682 | Dr Gears | https://scp-wiki.wikidot.com/scp-682 |
+| SCP-457 | agatharights | https://scp-wiki.wikidot.com/scp-457 |
+| SCP-966 | Enma Ai | https://scp-wiki.wikidot.com/scp-966 |
+| SCP-035 | Kain Pathos Crow | https://scp-wiki.wikidot.com/scp-035 |
+| SCP-066 | rewrite by Akumeoy | https://scp-wiki.wikidot.com/scp-066 |
+| SCP-914 | Dr Gears | https://scp-wiki.wikidot.com/scp-914 |
+| SCP-529 | see the page | https://scp-wiki.wikidot.com/scp-529 |
+| SCP-1048 | trennerdios | https://scp-wiki.wikidot.com/scp-1048 |
+| SCP-2295 | K Mota | https://scp-wiki.wikidot.com/scp-2295 |
 
 Changes: the behaviour was adapted for a VR game, and all models, sounds, voices and texts were made new for it.
 The SCP models, textures, sounds, voices and texts in this mode are shared under CC BY-SA 3.0.
